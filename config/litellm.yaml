@@ -7,6 +7,7 @@
 #   reasoning     harder multi-step questions
 #   long-context  large inputs
 #   embed         embeddings
+#   private       sensitive/personal data — workstation GPU only, never a cloud fallback (ADR 0003)
 #
 # Ordered failover: each capability is a group whose fallback chain is "<cap>.2", "<cap>.3"
 # (litellm_settings.fallbacks). Members of a chain come from DIFFERENT model families/providers.
@@ -26,35 +27,41 @@ model_list:
     litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 5, timeout: 60,
                      extra_body: {chat_template_kwargs: {enable_thinking: false}}}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
-  - model_name: fast-json.2
-    litellm_params: {model: nvidia_nim/google/gemma-4-31b-it, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 60}
-    model_info: {gw_family: gemma, gw_provider: nvidia, gw_cost: free}
+  - model_name: fast-json.2     # 2026-11-12: gemma-4-31b-it now 404 for this account → laguna-xs-2.1 (1.2 s, JSON + numbers exact)
+    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 60}
+    model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
   - model_name: fast-json.3
     litellm_params: {model: nvidia_nim/openai/gpt-oss-20b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 60}
     model_info: {gw_family: gpt-oss, gw_provider: nvidia, gw_cost: free}
 
   # --- general --------------------------------------------------------------------------------
+  # 2026-11-12: gpt-oss-20b took 53-75 s (NVIDIA queue) and gemma-4-31b-it now 404s for this account.
+  # Replaced from a live direct probe (both <2 s). gpt-oss-20b stays reachable as fast-json.3. Bake-off pending (ADR 0002).
   - model_name: general
-    litellm_params: {model: nvidia_nim/openai/gpt-oss-20b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 90}
-    model_info: {gw_family: gpt-oss, gw_provider: nvidia, gw_cost: free}
+    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 90}
+    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
   - model_name: general.2
-    litellm_params: {model: nvidia_nim/google/gemma-4-31b-it, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 90}
-    model_info: {gw_family: gemma, gw_provider: nvidia, gw_cost: free}
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 90}
+    model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
 
   # --- reasoning ------------------------------------------------------------------------------
+  # 2026-11-12: glm-5.3 reached end of life on NVIDIA 2026-10-28 (410 Gone) and nemotron-3-super-120b now 404s for this
+  # account, so reasoning had been silently falling through to `general`. Replaced from a live direct probe (all <2 s).
+  # Not yet bake-off scored (ADR 0002): pending.
   - model_name: reasoning
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3-super-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 180}
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 180}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
   - model_name: reasoning.2
-    litellm_params: {model: nvidia_nim/z-ai/glm-5.3, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 180}
-    model_info: {gw_family: glm, gw_provider: nvidia, gw_cost: free}
+    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 180}
+    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
 
   # --- long-context ---------------------------------------------------------------------------
+  # Context windows of the replacements not yet measured; enable_pre_call_checks skips a model whose window is too small.
   - model_name: long-context
-    litellm_params: {model: nvidia_nim/z-ai/glm-5.3, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 240}
-    model_info: {gw_family: glm, gw_provider: nvidia, gw_cost: free}
+    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 240}
+    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
   - model_name: long-context.2
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3-super-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240}
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
 
   # --- embed (2048-dim; NVIDIA asymmetric models: input_type query) ---------------------------
@@ -64,6 +71,19 @@ model_list:
   - model_name: embed.2
     litellm_params: {model: nvidia_nim/nvidia/llama-nemotron-embed-vl-1b-v2, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 60, input_type: query}
     model_info: {gw_family: llama-nemotron-embed, gw_provider: nvidia, gw_cost: free, mode: embedding}
+
+  # --- auto (ADR 0005) — task-based routing for callers that don't know the task type (chat UIs, coding agents).
+  # LiteLLM's rule-based complexity_router scores each request locally (<1 ms, no API call) and forwards it to a
+  # capability, so that capability's fallback chain and rpm-aware switching (ADR 0004) still apply.
+  # Default boundaries on purpose: tested 2026-11-12 with mocks, lower medium_complex sent ordinary code requests to
+  # `reasoning` (NVIDIA rpm 3 → instant exhaustion). Apps that KNOW their task should name the capability directly.
+  # Never routes to `private`: personal data must ask for `private` explicitly.
+  - model_name: auto
+    litellm_params:
+      model: auto_router/complexity_router
+      complexity_router_config:
+        tiers: {SIMPLE: fast-json, MEDIUM: general, COMPLEX: reasoning, REASONING: reasoning}
+    model_info: {gw_family: router, gw_provider: none, gw_cost: router}
 
   # --- self-test (no provider, no key) — admin key only; proves routing in CI and in the cluster.
   # `selftest` deliberately points at a closed local port so every call FAILS and must fall back
@@ -108,14 +128,25 @@ model_list:
     litellm_params: {model: openrouter/anthropic/claude-3-haiku, api_key: os.environ/OPENROUTER_API_KEY, rpm: 1000, timeout: 60}
     model_info: {gw_family: claude, gw_provider: openrouter, gw_cost: paid}
 
-  # Ollama — self-hosted local models, zero API cost
-  # Requires OLLAMA_BASE_URL set in Secret llm-gateway (field: ollama-base-url)
-  - model_name: ollama-llama3.2
-    litellm_params: {model: ollama/llama3.2, api_base: os.environ/OLLAMA_BASE_URL, api_key: os.environ/OLLAMA_API_KEY, rpm: 10000, timeout: 120}
-    model_info: {gw_family: llama, gw_provider: ollama, gw_cost: free}
-  - model_name: ollama-llama3.1
-    litellm_params: {model: ollama/llama3.1, api_base: os.environ/OLLAMA_BASE_URL, api_key: os.environ/OLLAMA_API_KEY, rpm: 10000, timeout: 120}
-    model_info: {gw_family: llama, gw_provider: ollama, gw_cost: free}
+  # --- Workstation GPU (ADR 0003) — the RTX 3090's Ollama. OLLAMA_BASE_URL lives in Secret llm-gateway (field
+  # ollama-base-url), never an address in this file. One GPU: max_parallel_requests stops a burst queueing onto it.
+  #
+  # `private` (public capability): sensitive/personal data. LOCAL ONLY — its chain must never contain a cloud
+  # provider (tests/test_config.py enforces it). Workstation off → the call FAILS; it never leaks to a cloud model.
+  - model_name: private
+    litellm_params: {model: ollama_chat/qwen3.8-27b, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 300,
+                     max_parallel_requests: 2}
+    model_info: {gw_family: qwen, gw_provider: ollama, gw_cost: free, gw_local: true}
+  - model_name: private.2       # small local model on the same GPU: survives a big-model load failure / OOM
+    litellm_params: {model: ollama_chat/gemma-4-e4b:q8kp, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 180,
+                     max_parallel_requests: 2}
+    model_info: {gw_family: gemma, gw_provider: ollama, gw_cost: free, gw_local: true}
+  # `local-backup` (internal group, not a capability): the LAST resort at the end of the cloud chains, so NVIDIA
+  # 429s/outages degrade to the local GPU instead of failing. Cloud free tiers stay first.
+  - model_name: local-backup
+    litellm_params: {model: ollama_chat/qwen3.8-27b, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 300,
+                     max_parallel_requests: 2}
+    model_info: {gw_family: qwen, gw_provider: ollama, gw_cost: free, gw_local: true}
 
 litellm_settings:
   drop_params: true            # a provider that lacks an optional param must not fail the call
@@ -123,16 +154,30 @@ litellm_settings:
   num_retries: 2               # per group, on 429/5xx/timeout, before moving down the chain
   fallbacks:
     - fast-json: [fast-json.2, fast-json.3]
-    - general: [general.2, fast-json]
-    - reasoning: [reasoning.2, general]
+    - general: [general.2, fast-json, local-backup]        # cloud free tiers first, local GPU last (ADR 0003)
+    - reasoning: [reasoning.2, general, local-backup]
+    - private: [private.2]                                 # local only — NEVER a cloud fallback (ADR 0003)
     - long-context: [long-context.2]
     - embed: [embed.2]
     - selftest: [selftest.2]
 
+# Dynamic switching between free providers (ADR 0004). Three layers, cheapest first:
+#  1. PROACTIVE — usage-based-routing-v2 counts each deployment's rpm/tpm. A deployment at its `rpm` is skipped
+#     BEFORE a call (no 429 at all). Within a group, the deployment with the most headroom wins, so the same model
+#     listed under several providers is load-balanced across their free tiers.
+#  2. REACTIVE — on a 429/timeout the deployment is cooled down (allowed_fails_policy) and the call moves down the
+#     fallback chain. retry_policy: one retry on 429 (honours retry-after), none on timeout. A slow free endpoint
+#     costs one timeout, not three.
+#  3. LAST RESORT — local-backup at the end of the cloud chains (ADR 0003).
+# All counters are in-memory (1 replica). With >1 replica, add Redis (arch/redis_state.py) so they're shared.
 router_settings:
-  routing_strategy: simple-shuffle
-  allowed_fails: 3             # failures per minute before a deployment is cooled down
-  cooldown_time: 300           # seconds a failing deployment is skipped
+  routing_strategy: usage-based-routing-v2
+  enable_pre_call_checks: true # skip deployments whose context window is smaller than the prompt
+  allowed_fails: 3             # generic failures per minute before a deployment is cooled down
+  allowed_fails_policy: {RateLimitErrorAllowedFails: 1, TimeoutErrorAllowedFails: 2}
+  retry_policy: {RateLimitErrorRetries: 1, TimeoutErrorRetries: 0, InternalServerErrorRetries: 1,
+                 BadRequestErrorRetries: 0, AuthenticationErrorRetries: 0, ContentPolicyViolationErrorRetries: 0}
+  cooldown_time: 60            # free tiers reset per minute; a 300 s cooldown kept recovered providers out too long
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

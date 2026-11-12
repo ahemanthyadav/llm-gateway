@@ -10,8 +10,12 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 2. **Routing lives in `config/litellm.yaml`** (git) — never in the admin UI. Run `python3 tests/test_config.py`
    before `ops/deploy.sh`; then `ops/smoke.sh`.
 
-3. **Capability names are a public contract** (`fast-json`, `general`, `reasoning`, `long-context`, `embed`).
-   Add new ones; never rename or remove one without migrating every project.
+3. **Capability names are a public contract** (`fast-json`, `general`, `reasoning`, `long-context`, `embed`,
+   `private`, `auto`). Add new ones; never rename or remove one without migrating every project.
+
+3a. **`private` is local-only and fails closed** (ADR 0003): never add a cloud model to its chain and never give it
+   a cloud fallback. `auto` must never route to `private`. Local models stay *last* in cloud chains. All three rules
+   are enforced by `tests/test_config.py`.
 
 4. **`model_info` custom keys use the `gw_` prefix** — `tier` and other bare names are reserved by LiteLLM.
 
@@ -80,7 +84,7 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 | `ops/` | Deployment/ops bootstrap scripts |
 | `docs/` | operations.md, ADRs, embeddings.md, multi-provider.md |
 | `examples/` | curl.sh, python_client.py, node_client.mjs, opencode-provider.jsonc, client_resilience.py |
-| `tests/` | Validation: `test_config.py` (8 tests, must pass before deploy) |
+| `tests/` | Validation: `test_config.py` (12 tests, must pass before deploy) |
 
 ## 📋 Verification Commands
 

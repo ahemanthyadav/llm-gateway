@@ -34,3 +34,20 @@ Revisit only if narrative quality regresses; re-run the bake-off when a model is
 ## Consequences
 - Until then failover works but the order is a guess. `ops/smoke.sh --live` proves reachability, not quality.
 - Re-run the bake-off when a provider retires a model or a new provider is added.
+
+## Update 2026-11-12: retirements found by `ops/smoke.sh --live`
+NVIDIA retired `z-ai/glm-5.3` (410 Gone, end of life 2026-10-28). `nemotron-3-super-120b-a12b` and `gemma-4-31b-it` now
+return 404 for this account, and `gpt-oss-20b` answers in 53–75 s. Effect since ~late October: `reasoning` silently fell
+through to `general`, and `long-context` failed. Replaced from a direct live probe of the account (all answered in < 2 s):
+
+| group | before | now |
+|---|---|---|
+| fast-json.2 | gemma-4-31b-it | poolside/laguna-xs-2.1 |
+| general / general.2 | gpt-oss-20b / gemma-4-31b-it | mistral-large-4-1t-a52b / nemotron-3.5-super-vl-120b-a12b |
+| reasoning / reasoning.2 | nemotron-3-super-120b / glm-5.3 | nemotron-3-ultra-550b-a55b / mistral-large-4-1t-a52b |
+| long-context / long-context.2 | glm-5.3 / nemotron-3-super-120b | mistral-large-4-1t-a52b / nemotron-3.5-super-vl-120b-a12b |
+
+`fast-json` primary and both `embed` models are unchanged. Live smoke after the change: fast-json 0.4 s, general 1.2 s,
+reasoning 4.3 s, long-context 0.9 s, embed OK. **The bake-off for the new models is still owed** (pending list C5).
+`ops/probe-models.sh` sends the provider key to the gateway instead of the provider (401), so it needs a fix (pending D7).
+Probes were done directly from the pod.

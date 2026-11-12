@@ -41,3 +41,21 @@ Items marked **[no deps]** can be done immediately; items with dependencies must
 - Redis deployment (for Tier 1 #2 to be active at runtime)
 - Prometheus server + service (for Tier 1 #3 to be scraped)
 - TimescaleDB backup schedule (cronjob for Tier 2 #11)
+
+---
+
+## 2026-11-12 — free-first routing, `private`, `auto` (ADRs 0003–0005)
+
+Config + tests + ADRs are written (12/12 tests; full config loads in the deployed LiteLLM 1.106.0). **Not deployed.**
+Owner steps and exact commands: `~/Documents/passion_projects/ai/AI-PENDING-WORK.md`.
+
+| # | Task | Status | Deps |
+|---|------|--------|------|
+| 16 | Deploy ADR 0003–0005 config (`ops/deploy.sh`), live smoke incl. `private` + `local-backup` | ⏳ | Ollama on LAN + `ollama-base-url` Secret field (owner) |
+| 17 | Live failover drill: temp deployment on a dead endpoint / rpm 1 → call lands on next model | ⏳ | 16 |
+| 18 | Project keys: market-analyst (general,reasoning 6/min), opencode (auto,… 10/min) | ⏳ | 16 (owner runs new-project.sh) |
+| 19 | OpenRouter + Groq keys → `probe-models.sh` → provider pools ahead of `local-backup` (ADR 0004 §3); replace the stale 2024 Groq/Gemini/OpenRouter entries | ⏳ | owner keys |
+| 20 | Evaluate Arch-Router-1.5B (Ollama) as `auto` classifier vs rule-based (it missed non-code reasoning) | ⏳ | 16 |
+| 21 | Presidio PII-masking guardrail on cloud capabilities (safety net; `private` stays the real control) | ⏳ | — |
+| 22 | Bake-off: local Qwen3.8 vs cloud chains on marketdata facts (ADR 0002 method) | ⏳ | 16 |
+| 23 | Commit the 7 pre-existing uncommitted files (arch/, ops/) after owner review — not part of ADR 0003–0005 | ⏳ | owner review |

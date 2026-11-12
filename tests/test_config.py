@@ -12,7 +12,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CFG = yaml.safe_load((ROOT / "config" / "litellm.yaml").read_text())
-CAPABILITIES = {"fast-json", "general", "reasoning", "long-context", "embed"}   # public contract
+CAPABILITIES = {"fast-json", "general", "reasoning", "long-context", "embed", "private"}   # public contract
 NVIDIA_RPM_BUDGET = 30          # of the ~40/min free-tier account limit (headroom)
 
 
@@ -69,6 +69,40 @@ class Config(unittest.TestCase):
 
     def test_routing_lives_in_git(self):
         self.assertFalse(CFG["general_settings"]["store_model_in_db"])
+
+    def test_private_chain_never_leaves_the_workstation(self):
+        """ADR 0003: sensitive data must fail closed, never fall back to a cloud provider."""
+        g = groups()
+        for name in chain("private"):
+            for m in g[name]:
+                self.assertEqual(m["model_info"]["gw_provider"], "ollama", f"{name}: cloud model in private chain")
+                self.assertTrue(m["model_info"].get("gw_local"), name)
+
+    def test_cloud_chains_put_local_last(self):
+        """ADR 0003: free cloud tiers first; the local GPU only as the final backup."""
+        g = groups()
+        for cap in ("general", "reasoning"):
+            local = [i for i, n in enumerate(chain(cap)) if any(m["model_info"].get("gw_local") for m in g[n])]
+            self.assertEqual(local, [len(chain(cap)) - 1], f"{cap}: local must be last")
+
+    def test_free_tier_failover_is_fast(self):
+        """ADR 0004: proactive rpm routing; a 429 or timeout moves down the chain instead of hammering one provider."""
+        rs = CFG["router_settings"]
+        self.assertEqual(rs["routing_strategy"], "usage-based-routing-v2")
+        self.assertLessEqual(rs["retry_policy"]["RateLimitErrorRetries"], 1)
+        self.assertEqual(rs["retry_policy"]["TimeoutErrorRetries"], 0)
+        self.assertLessEqual(rs["cooldown_time"], 120)
+        for m in CFG["model_list"]:
+            if m["model_info"].get("gw_cost") not in ("test", "router"):   # router = strategy marker, no provider
+                self.assertIn("timeout", m["litellm_params"], f"{m['model_name']}: no timeout")
+
+    def test_auto_routes_only_to_public_cloud_first_capabilities(self):
+        """ADR 0005: `auto` forwards to capabilities (keeping their chains) and never to `private`."""
+        (auto,) = groups()["auto"]
+        tiers = auto["litellm_params"]["complexity_router_config"]["tiers"]
+        self.assertEqual(set(tiers), {"SIMPLE", "MEDIUM", "COMPLEX", "REASONING"})
+        for tier, target in tiers.items():
+            self.assertIn(target, CAPABILITIES - {"private", "embed"}, f"{tier} -> {target}")
 
     def test_selftest_chain_needs_no_provider(self):
         g = groups()
