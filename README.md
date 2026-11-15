@@ -29,23 +29,23 @@ Ask for a **capability**, never a vendor model:
 
 **Routing policy (ADRs 0003–0005, 2026-11-12):** free cloud tiers first, the local GPU only as the last resort
 (`local-backup`) and as the only route for personal data (`private`). Free-tier limits are handled by rpm-aware
-routing (a deployment at its `rpm` is skipped before the call), one retry on 429, no retry on timeout, a 60 s
-cooldown, then the next model in the chain. *Config written and tested; deploy pending:
-`~/Documents/passion_projects/ai/AI-PENDING-WORK.md`.*
+routing (a deployment at its `rpm` is skipped before the call, proven live by `ops/failover-drill.sh --live`), no retry
+on 429 or timeout (straight to the next model), a 60 s cooldown. Deployed (config `49322850`).
 
-Current models (NVIDIA free tier, re-probed live 2026-11-12 after retirements, see ADR 0002 update; bake-off pending):
+Current models (NVIDIA free tier; order from the 2026-11-12 bake-off on marketdata facts, ADR 0002):
 
 | Capability | 1st | 2nd | 3rd | last resort |
 |---|---|---|---|---|
-| `fast-json` | nemotron-3.5-lightning-30b-a3b (thinking off) | laguna-xs-2.1 | gpt-oss-20b | |
-| `general` | mistral-large-4-1t-a52b | nemotron-3.5-super-vl-120b-a12b | → `fast-json` | local Qwen3.8-27B |
+| `fast-json` | nemotron-3.5-lightning-30b-a3b (thinking off) | laguna-xs-2.1 | gpt-oss-20b (slow) | |
+| `general` | nemotron-3.5-super-vl-120b-a12b (thinking off) | laguna-xs-2.1 | → `fast-json` | local Qwen3.8-27B |
 | `reasoning` | nemotron-3-ultra-550b-a55b | mistral-large-4-1t-a52b | → `general` | local Qwen3.8-27B |
-| `long-context` | mistral-large-4-1t-a52b | nemotron-3.5-super-vl-120b-a12b | | |
+| `long-context` | nemotron-3.5-super-vl-120b-a12b (thinking off) | mistral-large-4-1t-a52b | | |
 | `embed` (2048-dim) | nemotron-3-embed-1b | llama-nemotron-embed-vl-1b-v2 | | |
-| `private` | local Qwen3.8-27B | local Gemma-4-E4B | **no cloud** | |
+| `private` | local Qwen3.8-27B (think off) | local Gemma 4 E4B (official q8_0) | **no cloud** | |
 
-Live status: `ops/smoke.sh --live` → SMOKE-OK (2026-11-12): fast-json 0.4 s, general 1.2 s, reasoning 4.3 s,
-long-context 0.9 s, embed OK. `private` correctly fails while the workstation's Ollama is not reachable.
+Live status: `ops/smoke.sh --live` → SMOKE-OK (2026-11-12, after the reorder): fast-json 0.4 s, general 0.3 s,
+reasoning 0.7 s, long-context 0.4 s, embed OK. `private` fails closed while the workstation's Ollama listens only on
+localhost (pending A2). Daily check: CronJob `llm/model-watch`.
 
 The response's `model` field says which model actually answered. Examples: `examples/` (curl, Python,
 Node, OpenCode). Any OpenAI-compatible SDK or tool works — that is the whole client contract.
@@ -84,6 +84,10 @@ Clients change nothing.
 | deploy config/manifest change | `ops/deploy.sh` |
 | prove it works (no key needed) | `ops/smoke.sh` — failover, key scoping, rate limit |
 | real calls | `ops/smoke.sh --live` |
+| is any model retired / slow? | `ops/model-watch.sh local` (CronJob `llm/model-watch` runs it daily 06:30 IST) |
+| prove failover mechanics | `ops/failover-drill.sh` (offline, no provider call) · `--live` adds an rpm spill-over burst |
+| probe a new model id | `ops/probe-models.sh --provider nvidia --models <id,...>` (direct to the provider) |
+| score models on marketdata's task | `python3 ops/bakeoff.py` (ADR 0002 method; cloud + local; writes nothing) |
 | admin UI (keys, usage) | `http://<node>:30400/ui` — log in with the master key (Secret `llm/llm-gateway`, field `master-key`) |
 
 Details, gotchas and recovery: `docs/operations.md`. Decisions: `docs/adr/`.

@@ -43,6 +43,12 @@ class DeploymentRpmInfo:
     api_key_env: str
     extra_body: Optional[dict] = None
     input_type: Optional[str] = None
+    family: Optional[str] = None
+    provider: Optional[str] = None
+    cost: Optional[str] = None
+    mode: Optional[str] = None
+    api_base: Optional[str] = None
+    mock_response: Optional[str] = None
 
 
 @dataclass
@@ -96,45 +102,69 @@ class LitellmConfigGenerator:
             primary = cap_cfg.primary
             if primary.model_name not in used_names:
                 self._add_model(
-                    model_name=primary.model_name,
-                    model=primary.model,
-                    rpm=primary.rpm,
-                    timeout=primary.timeout,
-                    api_key_env=primary.api_key_env,
-                    extra_body=primary.extra_body,
-                    input_type=primary.input_type,
-                    model_info={"gw_family": cap_cfg.family,
-                                "gw_provider": cap_cfg.provider,
-                                "gw_cost": cap_cfg.cost},
+                    deployment=primary,
+                    default_family=cap_cfg.family,
+                    default_provider=cap_cfg.provider,
+                    default_cost=cap_cfg.cost,
                 )
                 used_names.add(primary.model_name)
             for fb in cap_cfg.fallbacks:
                 if fb.model_name not in used_names:
                     self._add_model(
-                        model_name=fb.model_name,
-                        model=fb.model,
-                        rpm=fb.rpm,
-                        timeout=fb.timeout,
-                        api_key_env=primary.api_key_env,
-                        extra_body=fb.extra_body,
-                        input_type=fb.input_type,
-                        model_info={"gw_family": fb.family,
-                                    "gw_provider": fb.provider,
-                                    "gw_cost": fb.cost},
+                        deployment=fb,
+                        default_family=fb.family or cap_cfg.family,
+                        default_provider=fb.provider or cap_cfg.provider,
+                        default_cost=fb.cost or cap_cfg.cost,
                     )
                     used_names.add(fb.model_name)
 
-    def _add_model(self, **kwargs) -> None:
-        self.model_list.append(kwargs)
+    def _add_model(
+        self,
+        deployment: DeploymentRpmInfo,
+        default_family: str,
+        default_provider: str,
+        default_cost: str,
+    ) -> None:
+        api_key_val = (
+            deployment.api_key_env
+            if deployment.api_key_env == "unused" or deployment.api_key_env.startswith("os.environ/")
+            else f"os.environ/{deployment.api_key_env}"
+        )
+        litellm_params: dict = {
+            "model": deployment.model,
+            "api_key": api_key_val,
+        }
+        if deployment.api_base:
+            litellm_params["api_base"] = deployment.api_base
+        if deployment.mock_response is not None:
+            litellm_params["mock_response"] = deployment.mock_response
+        if deployment.rpm and deployment.rpm > 0:
+            litellm_params["rpm"] = deployment.rpm
+        if deployment.timeout and deployment.timeout > 0:
+            litellm_params["timeout"] = deployment.timeout
+        if deployment.extra_body:
+            litellm_params["extra_body"] = deployment.extra_body
+        if deployment.input_type:
+            litellm_params["input_type"] = deployment.input_type
+
+        model_info: dict = {
+            "gw_family": deployment.family or default_family,
+            "gw_provider": deployment.provider or default_provider,
+            "gw_cost": deployment.cost or default_cost,
+        }
+        if deployment.mode:
+            model_info["mode"] = deployment.mode
+
+        self.model_list.append({
+            "model_name": deployment.model_name,
+            "litellm_params": litellm_params,
+            "model_info": model_info,
+        })
 
     def _build_fallbacks(self) -> None:
         self.fallbacks_config = []
         for cap_cfg in self.config.capabilities:
-            chain: List[dict] = []
-            primary_info = {"model_name": cap_cfg.primary.model_name}
-            chain.append(primary_info)
-            for i, fb in enumerate(cap_cfg.fallbacks, start=2):
-                chain.append({"model_name": fb.model_name})
+            chain = [fb.model_name for fb in cap_cfg.fallbacks]
             self.fallbacks_config.append({cap_cfg.capability: chain})
 
     def _build_settings(self) -> None:
@@ -222,14 +252,15 @@ def generate_reference_config(path: str = "config/litellm.yaml") -> None:
     """Generate the reference config/litellm.yaml from reference model data."""
     from arch.capability_router import CapabilityRouter
 
-    # Group by capability
+    # Group by base capability name (e.g., "fast-json.2" -> "fast-json")
     caps_data: dict[str, List[dict]] = {}
     for (
-        cap, model_name, model, rpm, timeout, family, provider, cost,
+        deployment_name, _short_name, model, rpm, timeout, family, provider, cost,
         extra_body, input_type
     ) in REFERENCE_MODELS:
-        caps_data.setdefault(cap, []).append({
-            "model_name": model_name,
+        base_cap = deployment_name.split(".")[0]
+        caps_data.setdefault(base_cap, []).append({
+            "model_name": deployment_name,
             "model": model,
             "rpm": rpm,
             "timeout": timeout,
@@ -238,10 +269,37 @@ def generate_reference_config(path: str = "config/litellm.yaml") -> None:
             "cost": cost,
             "extra_body": extra_body,
             "input_type": input_type,
+            "mode": "embedding" if base_cap == "embed" else None,
         })
 
+    # Add selftest chain (required by test_config.py and ops/smoke.sh)
+    caps_data["selftest"] = [
+        {
+            "model_name": "selftest",
+            "model": "openai/selftest-down",
+            "rpm": 0,
+            "timeout": 3,
+            "family": "none",
+            "provider": "none",
+            "cost": "test",
+            "api_key_env": "unused",
+            "api_base": "http://127.0.0.1:9/v1",
+        },
+        {
+            "model_name": "selftest.2",
+            "model": "openai/selftest-mock",
+            "rpm": 0,
+            "timeout": 0,
+            "family": "mock",
+            "provider": "none",
+            "cost": "test",
+            "api_key_env": "unused",
+            "mock_response": "SELFTEST-FALLBACK-OK",
+        },
+    ]
+
     # Build capability configs
-    capability_configs: List = []
+    capability_configs: List[CapabilityConfig] = []
     for cap, models in caps_data.items():
         primary_data = models[0]
         fallbacks_data = models[1:]
@@ -251,9 +309,15 @@ def generate_reference_config(path: str = "config/litellm.yaml") -> None:
             model=primary_data["model"],
             rpm=primary_data["rpm"],
             timeout=primary_data["timeout"],
-            api_key_env="NVIDIA_NIM_API_KEY",
+            api_key_env=primary_data.get("api_key_env", "NVIDIA_NIM_API_KEY"),
             extra_body=primary_data.get("extra_body"),
             input_type=primary_data.get("input_type"),
+            family=primary_data["family"],
+            provider=primary_data["provider"],
+            cost=primary_data["cost"],
+            mode=primary_data.get("mode"),
+            api_base=primary_data.get("api_base"),
+            mock_response=primary_data.get("mock_response"),
         )
 
         fallbacks = []
@@ -263,24 +327,27 @@ def generate_reference_config(path: str = "config/litellm.yaml") -> None:
                 model=fb_data["model"],
                 rpm=fb_data["rpm"],
                 timeout=fb_data["timeout"],
-                api_key_env="NVIDIA_NIM_API_KEY",
+                api_key_env=fb_data.get("api_key_env", "NVIDIA_NIM_API_KEY"),
                 extra_body=fb_data.get("extra_body"),
                 input_type=fb_data.get("input_type"),
+                family=fb_data["family"],
+                provider=fb_data["provider"],
+                cost=fb_data["cost"],
+                mode=fb_data.get("mode"),
+                api_base=fb_data.get("api_base"),
+                mock_response=fb_data.get("mock_response"),
             ))
 
-        cost = primary_data["cost"]
-        family = primary_data["family"]
-        provider = primary_data["provider"]
-
-        class _CapabilityConfig:
-            capability = cap
-            primary = primary
-            fallbacks = fallbacks
-            family = family
-            provider = provider
-            cost = cost
-
-        capability_configs.append(_CapabilityConfig())
+        capability_configs.append(
+            CapabilityConfig(
+                capability=cap,
+                primary=primary,
+                fallbacks=fallbacks,
+                family=primary_data["family"],
+                provider=primary_data["provider"],
+                cost=primary_data["cost"],
+            )
+        )
 
     gw_config = GatewayConfig(
         capabilities=capability_configs,

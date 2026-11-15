@@ -26,3 +26,21 @@ provider before moving on, and a recovered provider stayed excluded for 5 minute
   `local-backup`. Until OpenRouter/Groq keys exist, 429 bursts land on the local GPU faster than before.
 - Counters are in-memory (one replica). Scaling to >1 replica needs Redis (`arch/redis_state.py`, pending infra).
 - Clients still see one endpoint and capability names. Nothing changes for them.
+
+## Update 2026-11-12: timeouts cost more than one `timeout`
+Measured by the bake-off and `ops/model-watch.py`: a timed-out NVIDIA deployment took ~3× its `timeout` before failing
+(`general` on mistral-large-4: 271 s at 90; `fast-json.3` on gpt-oss-20b: 181 s at 60), even with `TimeoutErrorRetries: 0`.
+- An in-pod Router test against a **hung** socket showed that `num_retries: 2` added a timeout retry (2× cost), and that
+  `retry_policy`'s 429/5xx retries apply whatever `num_retries` is. `litellm_settings.num_retries` is now **0**.
+- That did **not** fix the real case. Against slow (not hung) NVIDIA responses it is still ~3× with `num_retries: 0`,
+  and also with `max_retries: 0` (tested with timeout 8 → ~26–29 s). Cause still unknown (likely httpx per-phase/read
+  timeouts on a slowly answering upstream). Mitigations in place: slow models moved out of primary slots (ADR 0002
+  bake-off 2026-11-12) and `ops/model-watch.py` flags SLOW/FAIL daily. Open question for a later session.
+
+## Update 2026-11-12: layer 1 (proactive rpm skip) was not working in production
+`ops/failover-drill.sh --live`: 9 paced calls inside one minute to `fast-json` (rpm 5) were all served by the capped
+deployment, with 0 fallbacks. In-pod bisection of `router_settings` (litellm 1.106.0) found the cause:
+`retry_policy.RateLimitErrorRetries: 1`. The rpm skip raises a RateLimitError ("No deployments available"), and its
+retry is served by the same deployment. With `RateLimitErrorRetries: 0` the full live settings spill over at the cap.
+Now 0. A real provider 429 goes straight down the chain instead of being retried once, and the deployment is cooled
+(`RateLimitErrorAllowedFails: 1`). The drill's live check now guards this.

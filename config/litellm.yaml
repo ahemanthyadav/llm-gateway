@@ -35,19 +35,21 @@ model_list:
     model_info: {gw_family: gpt-oss, gw_provider: nvidia, gw_cost: free}
 
   # --- general --------------------------------------------------------------------------------
-  # 2026-11-12: gpt-oss-20b took 53-75 s (NVIDIA queue) and gemma-4-31b-it now 404s for this account.
-  # Replaced from a live direct probe (both <2 s). gpt-oss-20b stays reachable as fast-json.3. Bake-off pending (ADR 0002).
+  # Bake-off 2026-11-12 (ADR 0002, marketdata facts): mistral-large-4 ALWAYS reasons (enable_thinking ignored,
+  # reasoning_effort → 400), 83 s median and EMPTY content 10/10 — an empty reply is not an error, so it never fell
+  # back. Moved out. nemotron-super-vl with thinking off: 4/4 valid ~1 s; laguna-xs-2.1: 10/10, 1.2 s (other family).
   - model_name: general
-    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 90}
-    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
-  - model_name: general.2
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 90}
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 90,
+                     extra_body: {chat_template_kwargs: {enable_thinking: false}}}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
+  - model_name: general.2
+    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 90}
+    model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
 
   # --- reasoning ------------------------------------------------------------------------------
   # 2026-11-12: glm-5.3 reached end of life on NVIDIA 2026-10-28 (410 Gone) and nemotron-3-super-120b now 404s for this
   # account, so reasoning had been silently falling through to `general`. Replaced from a live direct probe (all <2 s).
-  # Not yet bake-off scored (ADR 0002): pending.
+  # Bake-off 2026-11-12: 5/10 on the short-note task (thinking spends the budget); fine for real reasoning, so kept.
   - model_name: reasoning
     litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 180}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
@@ -56,13 +58,15 @@ model_list:
     model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
 
   # --- long-context ---------------------------------------------------------------------------
-  # Context windows of the replacements not yet measured; enable_pre_call_checks skips a model whose window is too small.
+  # 2026-11-12: nemotron-super-vl (thinking off) first; mistral-large-4 (always reasons, slow) is the fallback.
+  # Context windows not yet measured; enable_pre_call_checks skips a model whose window is too small.
   - model_name: long-context
-    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 240}
-    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
-  - model_name: long-context.2
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240}
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 240,
+                     extra_body: {chat_template_kwargs: {enable_thinking: false}}}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
+  - model_name: long-context.2
+    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240}
+    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
 
   # --- embed (2048-dim; NVIDIA asymmetric models: input_type query) ---------------------------
   - model_name: embed
@@ -134,24 +138,30 @@ model_list:
   # `private` (public capability): sensitive/personal data. LOCAL ONLY — its chain must never contain a cloud
   # provider (tests/test_config.py enforces it). Workstation off → the call FAILS; it never leaks to a cloud model.
   - model_name: private
+    # think: false — measured 2026-11-12 (litellm 1.106.0 ollama_chat, marketdata facts): thinking on returned EMPTY
+    # content 3/4 times at ~40 s (the budget went to reasoning); off: 4/4 valid at ~4 s. Same for local-backup.
     litellm_params: {model: ollama_chat/qwen3.8-27b, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 300,
-                     max_parallel_requests: 2}
+                     max_parallel_requests: 2, think: false}
     model_info: {gw_family: qwen, gw_provider: ollama, gw_cost: free, gw_local: true}
-  - model_name: private.2       # small local model on the same GPU: survives a big-model load failure / OOM
-    litellm_params: {model: ollama_chat/gemma-4-e4b:q8kp, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 180,
+  - model_name: private.2       # small local model on the same GPU: survives a big-model load failure / OOM.
+    # 2026-11-12 (E2): official Gemma 4 E4B q8_0 replaces the uncensored gemma-4-e4b:q8kp community build.
+    litellm_params: {model: ollama_chat/gemma4:e4b-it-q8_0, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 180,
                      max_parallel_requests: 2}
     model_info: {gw_family: gemma, gw_provider: ollama, gw_cost: free, gw_local: true}
   # `local-backup` (internal group, not a capability): the LAST resort at the end of the cloud chains, so NVIDIA
   # 429s/outages degrade to the local GPU instead of failing. Cloud free tiers stay first.
   - model_name: local-backup
     litellm_params: {model: ollama_chat/qwen3.8-27b, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 300,
-                     max_parallel_requests: 2}
+                     max_parallel_requests: 2, think: false}
     model_info: {gw_family: qwen, gw_provider: ollama, gw_cost: free, gw_local: true}
 
 litellm_settings:
   drop_params: true            # a provider that lacks an optional param must not fail the call
   request_timeout: 240
-  num_retries: 2               # per group, on 429/5xx/timeout, before moving down the chain
+  # 0 = retries come only from router_settings.retry_policy (per error type); its 429/5xx retries still apply (tested
+  # in-pod 2026-11-12), and a HUNG endpoint now costs 1x timeout instead of 2x. NOT fixed: a slow NVIDIA response still
+  # takes ~3x `timeout` before failing (181 s at 60) — cause unknown, not num_retries/max_retries (ADR 0004 update).
+  num_retries: 0
   fallbacks:
     - fast-json: [fast-json.2, fast-json.3]
     - general: [general.2, fast-json, local-backup]        # cloud free tiers first, local GPU last (ADR 0003)
@@ -166,8 +176,7 @@ litellm_settings:
 #     BEFORE a call (no 429 at all). Within a group, the deployment with the most headroom wins, so the same model
 #     listed under several providers is load-balanced across their free tiers.
 #  2. REACTIVE — on a 429/timeout the deployment is cooled down (allowed_fails_policy) and the call moves down the
-#     fallback chain. retry_policy: one retry on 429 (honours retry-after), none on timeout. A slow free endpoint
-#     costs one timeout, not three.
+#     fallback chain. retry_policy: no retry on 429 or timeout (see below), one on 5xx.
 #  3. LAST RESORT — local-backup at the end of the cloud chains (ADR 0003).
 # All counters are in-memory (1 replica). With >1 replica, add Redis (arch/redis_state.py) so they're shared.
 router_settings:
@@ -175,7 +184,11 @@ router_settings:
   enable_pre_call_checks: true # skip deployments whose context window is smaller than the prompt
   allowed_fails: 3             # generic failures per minute before a deployment is cooled down
   allowed_fails_policy: {RateLimitErrorAllowedFails: 1, TimeoutErrorAllowedFails: 2}
-  retry_policy: {RateLimitErrorRetries: 1, TimeoutErrorRetries: 0, InternalServerErrorRetries: 1,
+  # RateLimitErrorRetries MUST be 0: the proactive rpm skip (layer 1) raises a RateLimitError ("No deployments
+  # available") and a retry of it is served by the SAME capped deployment, so the skip never happened (measured
+  # 2026-11-12: 9 calls/min on rpm-5 fast-json, 0 spill-over; with 0 → spills at the cap). A real 429 now goes
+  # straight down the chain (and cools the deployment, RateLimitErrorAllowedFails: 1).
+  retry_policy: {RateLimitErrorRetries: 0, TimeoutErrorRetries: 0, InternalServerErrorRetries: 1,
                  BadRequestErrorRetries: 0, AuthenticationErrorRetries: 0, ContentPolicyViolationErrorRetries: 0}
   cooldown_time: 60            # free tiers reset per minute; a 300 s cooldown kept recovered providers out too long
 

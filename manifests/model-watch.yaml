@@ -1,0 +1,46 @@
+# model-watch — daily retirement watch (ops/model-watch.py). Install/update with `ops/model-watch.sh install`
+# (it also creates the ConfigMap with the script and Secret llm-gateway-alerts — Telegram creds copied from
+# market-data/telegram-bot, never in git). Runs on the TX2 with the gateway's own image: no new image, no registry.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: model-watch
+  namespace: llm
+spec:
+  schedule: "30 6 * * *"            # 06:30 IST: before marketdata's llm-narrative (07:40 IST) uses the models
+  timeZone: Asia/Kolkata
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0                # a failure is the signal; don't re-spend free-tier rpm retrying
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: ahytx2-desktop}
+          tolerations:
+            - {key: gpu, operator: Equal, value: "true", effect: NoSchedule}
+          containers:
+            - name: watch
+              image: local/litellm-database:1.106.0
+              imagePullPolicy: Never
+              command: ["/app/.venv/bin/python", "/watch/model-watch.py"]
+              env:
+                - {name: GATEWAY_URL, value: "http://llm-gateway.llm.svc.cluster.local:4000"}
+                - {name: CONFIG, value: /app/config/litellm.yaml}
+                - {name: LITELLM_MASTER_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: master-key}}}
+                - {name: TELEGRAM_BOT_TOKEN, valueFrom: {secretKeyRef: {name: llm-gateway-alerts, key: bot-token, optional: true}}}
+                - {name: TELEGRAM_CHAT_ID, valueFrom: {secretKeyRef: {name: llm-gateway-alerts, key: chat-id, optional: true}}}
+              resources:
+                requests: {memory: 64Mi, cpu: 50m}
+                limits: {memory: 256Mi, cpu: 500m}
+              volumeMounts:
+                - {name: config, mountPath: /app/config, readOnly: true}
+                - {name: script, mountPath: /watch, readOnly: true}
+          volumes:
+            - name: config
+              configMap: {name: llm-gateway-config}
+            - name: script
+              configMap: {name: model-watch-script}

@@ -65,7 +65,8 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 17. **`ops/set-provider-key.sh`** — Enhanced: validates field name format, checks env file exists, supports known provider fields
     (`nvidia-nim-api-key`, `google-ai-key`, `groq-api-key`, `cloudflare-api-key`, `github-api-key`, `cerebras-api-key`, `openrouter-api-key`, `ollama-base-url`), restarts gateway.
 
-18. **`ops/probe-models.sh`** — Probe provider models for 404 "not found for account" before adding to `config/litellm.yaml`.
+18. **`ops/probe-models.sh`** — Probe provider model ids for 404/410 **directly at the provider** (from inside the pod,
+    key read from the pod env, never on argv) before adding them to `config/litellm.yaml`.
 
 19. **`ops/bootstrap.sh`** — Updated: documents next steps after boot (add provider keys, create project, deploy, smoke test, admin UI).
 
@@ -74,6 +75,15 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 21. **`ops/backup-db.sh`** — Backs up the `litellm` TimescaleDB database to gzipped SQL with retention policy. Not part of marketdata's daily pg-backup.
 
 22. **`ops/smoke.sh`** — End-to-end smoke test with optional `--live` for real provider calls.
+
+23. **`ops/model-watch.py` / `ops/model-watch.sh`** — daily retirement watch (CronJob `llm/model-watch`, 06:30 IST):
+    every active cloud group called with `disable_fallbacks`; FAIL/SLOW → Telegram (Secret `llm/llm-gateway-alerts`).
+
+24. **`ops/failover-drill.sh`** — proves dead-endpoint fallback and rpm-aware skipping with a throw-away Router in the
+    pod (no config change). `--live` adds a real `fast-json` burst past its rpm.
+
+25. **`ops/bakeoff.py`** — ADR 0002 bake-off without a temp key: facts read-only from marketdata's telegram-bot pod,
+    cloud scored in the gateway pod (fallbacks off), local scored directly on Ollama. Re-run when a model changes.
 
 ## 📁 Key Repository Structure
 
@@ -96,6 +106,9 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 | Multi-provider selection | `python3 -c "from arch.provider_model import SmartSelector, Provider; ..."` |
 | Cost estimation | `python3 arch/cost_estimator.py --capability <cap> --requests <N> --priority <cost|speed|quality|balanced>` |
 | Full smoke test | `ops/smoke.sh` (or `ops/smoke.sh --live` for real provider calls) |
+| Retired/slow model check | `ops/model-watch.sh local` |
+| Failover mechanics | `ops/failover-drill.sh [--live]` |
+| Model quality on real task | `python3 ops/bakeoff.py` |
 | Deploy after changes | `ops/deploy.sh` |
 | Admin UI | `http://<node>:30400/ui` — login with master key from `Secret llm/llm-gateway` |
 
@@ -125,6 +138,7 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 - TimescaleDB backup cronjob (schedule `ops/backup-db.sh`)
 
 
-## 📦 What Was Just Deployed
+## 📦 Current state
 
-The latest commit (`e9fd631`) adds 6 new architecture modules, enhances 4 ops scripts, and updates the deployment flow. The gateway pod rolled out successfully with `SMOKE-OK`. All existing rules (secrets, routing in git, capability contracts, `gw_` prefix, NVIDIA RPM budget, cluster rules) remain in effect.
+Open work lives in `TASKS.md` (repo) and `~/Documents/passion_projects/ai/AI-PENDING-WORK.md` (cross-project).
+Don't duplicate the status here.

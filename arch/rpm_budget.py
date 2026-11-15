@@ -37,6 +37,7 @@ class RpmBudgetTracker:
     """Tracks RPM consumption against the NVIDIA free-tier budget."""
 
     def __init__(self, config_path: str = "config/litellm.yaml") -> None:
+        self.config_path = config_path
         with open(config_path, "r", encoding="utf-8") as f:
             config = yaml.safe_load(f)
         total = 0
@@ -62,7 +63,7 @@ class RpmBudgetTracker:
         }
 
     def _get_model_list(self) -> List[dict]:
-        with open("config/litellm.yaml", "r", encoding="utf-8") as f:
+        with open(self.config_path, "r", encoding="utf-8") as f:
             return yaml.safe_load(f).get("model_list", [])
 
     def check_budget(self, override_rpm: int = 0) -> Tuple[bool, str]:
@@ -137,15 +138,34 @@ class PerKeyBudget:
         self.max_budget_usd = max_budget_usd
         self.budget_duration = budget_duration
         self.spent_usd = 0.0
+        self.spend_by_model: Dict[str, float] = defaultdict(float)
         self._start_time = time.time()
 
     @property
     def has_budget(self) -> bool:
         return self.max_budget_usd is not None and self.max_budget_usd > 0
 
-    def record_spend(self, amount_usd: float) -> None:
-        """Record USD spend for a completed request."""
-        self.spent_usd += amount_usd
+    def can_afford(self, estimated_cost_usd: float) -> bool:
+        """Return True if adding *estimated_cost_usd* stays within max_budget_usd."""
+        if not self.has_budget:
+            return True
+        return (self.spent_usd + max(0.0, estimated_cost_usd)) <= self.max_budget_usd  # type: ignore[operator]
+
+    def record_spend(
+        self,
+        amount_or_model: float | str,
+        amount_usd: Optional[float] = None,
+    ) -> None:
+        """Record USD spend for a completed request.
+
+        Accepts either `record_spend(0.05)` or `record_spend("model-name", 0.05)`.
+        """
+        if isinstance(amount_or_model, str):
+            cost = float(amount_usd or 0.0)
+            self.spend_by_model[amount_or_model] += cost
+        else:
+            cost = float(amount_or_model)
+        self.spent_usd += cost
 
     def budget_exceeded(self) -> bool:
         """Return True if the budget has been exceeded."""
@@ -156,4 +176,5 @@ class PerKeyBudget:
     def reset(self) -> None:
         """Reset spend counter (e.g., at start of new budget period)."""
         self.spent_usd = 0.0
+        self.spend_by_model.clear()
         self._start_time = time.time()

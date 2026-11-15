@@ -24,6 +24,8 @@ done
 # ── Promote a canary to full rollout ──────────────────────────
 if [ -n "$PROMOTE_SHA" ]; then
   echo "=== Promoting canary deployment: $PROMOTE_SHA ==="
+  kubectl -n llm patch deployment llm-gateway --type merge \
+    -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"llm-gateway/config-sha\":\"$PROMOTE_SHA\"}}}}}" >/dev/null
   kubectl -n llm rollout status deployment/llm-gateway --timeout=600s
   ops/smoke.sh
   echo "=== Canary $PROMOTE_SHA promoted to full rollout ==="
@@ -39,7 +41,7 @@ echo "  ✓ test_config.py PASSED"
 echo "=== Validating capability routing ==="
 python3 -c "
 import sys
-sys.path.insert(0, '/home/ahy/Documents/piCluster/projects/llm-gateway')
+sys.path.insert(0, '.')
 from arch.capability_router import CapabilityRouter
 from arch.fallback_diversification import validate_cross_family_diversification
 router = CapabilityRouter()
@@ -64,17 +66,17 @@ kubectl apply -f manifests/gateway.yaml
 kubectl -n llm create configmap llm-gateway-config --from-file=litellm.yaml=config/litellm.yaml \
   --dry-run=client -o yaml | kubectl apply -f -
 
-# ── Annotate deployment with config SHA ───────────────────────
-kubectl -n llm patch deployment llm-gateway --type merge \
-  -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"llm-gateway/config-sha\":\"$SHA\"}}}}}" >/dev/null
-
 if [ "$MODE" = "canary" ]; then
-  echo "=== Canary mode: config $SHA deployed, waiting for promotion ==="
+  echo "=== Canary mode: config $SHA deployed to ConfigMap, waiting for promotion ==="
   echo "  - ConfigMap updated with litellm.yaml (sha256: $SHA)"
   echo "  - Gateway pod NOT rolled yet — run 'ops/deploy.sh --promote $SHA' to roll out"
   echo "  - Run 'ops/smoke.sh' to validate before promoting"
   exit 0
 fi
+
+# ── Annotate deployment with config SHA and roll pod ──────────
+kubectl -n llm patch deployment llm-gateway --type merge \
+  -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"llm-gateway/config-sha\":\"$SHA\"}}}}}" >/dev/null
 
 # ── Full rollout: roll the pod ────────────────────────────────
 echo "=== Rolling gateway pod ==="

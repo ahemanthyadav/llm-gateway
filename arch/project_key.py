@@ -26,6 +26,7 @@ Secret <namespace>/llm-gateway-key):
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set
 
@@ -117,11 +118,30 @@ class KeyScoper:
                 f"Key '{self.key_config.key_alias}': rpm_limit must be > 0, got {self.key_config.rpm_limit}"
             )
 
+        if self.key_config.max_budget_usd is not None and self.key_config.max_budget_usd < 0:
+            self._errors.append(
+                f"Key '{self.key_config.key_alias}': max_budget_usd must be >= 0, got {self.key_config.max_budget_usd}"
+            )
+
         if self.key_config.max_budget_usd and self.key_config.max_budget_usd > 0:
-            if self.key_config.budget_duration <= 0:
+            dur = str(self.key_config.budget_duration or "").strip()
+            if not re.match(r"^[1-9]\d*[dhms]$", dur):
                 self._errors.append(
-                    f"Key '{self.key_config.key_alias}': budget set but duration <= 0"
+                    f"Key '{self.key_config.key_alias}': invalid budget_duration {self.key_config.budget_duration!r} (expected e.g. '30d' or '24h')"
                 )
+
+    def expanded_models(self) -> List[str]:
+        """Return ordered list of capabilities plus all fallback deployment names in their chains."""
+        expanded: List[str] = []
+        seen: Set[str] = set()
+        for cap in self.key_config.capabilities:
+            chain = self.router.get_chain(cap)
+            names = [m.model_name for m in chain.chain()] if chain else [cap]
+            for name in names:
+                if name not in seen:
+                    seen.add(name)
+                    expanded.append(name)
+        return expanded
 
     @property
     def errors(self) -> List[str]:
@@ -135,17 +155,26 @@ class KeyScoper:
 # Key deployment helper
 # ──────────────────────────────────────────────────────────────
 
-def deploy_project_key(key_config: ProjectKeyConfig) -> dict:
+def deploy_project_key(
+    key_config: ProjectKeyConfig,
+    router: Optional["CapabilityRouter"] = None,
+) -> dict:
     """Simulate the key deployment that ops/new-project.sh performs."""
     api_key = key_config.api_key or generate_project_key()
+    models = (
+        KeyScoper(router, key_config).expanded_models()
+        if router is not None
+        else list(key_config.capabilities)
+    )
 
     key_obj = {
         "key_alias": key_config.key_alias,
         "key": api_key,
-        "models": key_config.capabilities,
+        "models": models,
         "rpm_limit": key_config.rpm_limit,
         "metadata": {
             "project": key_config.key_alias,
+            "capabilities": key_config.capabilities,
             "max_budget_usd": key_config.max_budget_usd,
             "budget_duration": key_config.budget_duration,
         },
@@ -154,7 +183,7 @@ def deploy_project_key(key_config: ProjectKeyConfig) -> dict:
     response = {
         "key": api_key,
         "key_alias": key_config.key_alias,
-        "models": key_config.capabilities,
+        "models": models,
         "rpm_limit": key_config.rpm_limit,
     }
 

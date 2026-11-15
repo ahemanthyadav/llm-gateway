@@ -35,3 +35,7 @@ everything. The local GPU is (a) the backup and (b) the only place sensitive or 
   home LAN, not acceptable over the public internet.
 - `private`/`local-backup` quality is not part of the ADR 0002 bake-off. Re-run the bake-off before promoting local
   ahead of any cloud model.
+
+## Update 2026-11-12 (pending E2)
+`private.2` is now the official `gemma4:e4b-it-q8_0` (Ollama library build). It replaces the uncensored
+community build `gemma-4-e4b:q8kp`. Same family and quant; the chain is still local only. Bake-off on 10 days of marketdata facts: see ADR 0002.

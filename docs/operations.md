@@ -40,6 +40,20 @@
 - Backups: use `ops/backup-db.sh` to back up the `litellm` DB. It is **not** in marketdata's daily `pg-backup`
   (that dumps the `postgres` DB). Schedule it as a cronjob if usage history matters.
 
+## Model health (added 2026-11-12)
+- **Retirement watch** (`ops/model-watch.py`, CronJob `llm/model-watch`, daily 06:30 IST, before marketdata's
+  07:40 narrative): calls every active cloud group with `disable_fallbacks`, so a retired or 404 model is reported
+  instead of being hidden by its chain. Anything slower than 30 s counts as SLOW. Install/refresh: `ops/model-watch.sh install`.
+  Telegram alerts need Secret `llm/llm-gateway-alerts` (fields `bot-token`, `chat-id`; the same values as
+  `market-data/telegram-bot`). `install` creates it when your permissions allow. Without it the job only logs:
+  `kubectl -n llm logs job/<model-watch-…>`.
+- **Failover drill** (`ops/failover-drill.sh`): a throw-away litellm Router inside the pod with the live
+  `router_settings`. A dead endpoint must land on the next group, and a group at its `rpm` must be skipped without a call.
+  `--live` bursts `fast-json` past its rpm against the real proxy (~7 NVIDIA calls).
+- **Bake-off** (`ops/bakeoff.py`): ADR 0002 method using marketdata's own `narrate()` and `factcheck`. Facts are read-only
+  from deploy/telegram-bot; cloud groups are scored in the gateway pod with fallbacks off; local models are scored
+  directly against Ollama. No temporary key or Secret is needed. Re-run it whenever a model is retired or added.
+
 ## Secret Rotation
 
 ### Rotate a project key

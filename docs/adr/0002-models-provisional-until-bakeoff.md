@@ -51,3 +51,26 @@ through to `general`, and `long-context` failed. Replaced from a direct live pro
 reasoning 4.3 s, long-context 0.9 s, embed OK. **The bake-off for the new models is still owed** (pending list C5).
 `ops/probe-models.sh` sends the provider key to the gateway instead of the provider (401), so it needs a fix (pending D7).
 Probes were done directly from the pod.
+
+## Bake-off 2026-11-12 (pending C5): replacements + local models
+`ops/bakeoff.py`: same method and the same `narrate()` + factcheck as marketdata's `bakeoff.py`, 10 trading days
+(2026-10-26 … 11-11), per group with `disable_fallbacks`, rpm-aware pacing, and an empty reply counted as a **fail**
+(marketdata's script counted `""` as a first-try pass, because it contains no bad numbers).
+
+| group (model) | final pass | median | finding |
+|---|---|---|---|
+| fast-json (nemotron-3.5-lightning, thinking off) | 10/10 | 1.7 s | unchanged primary, confirmed |
+| fast-json.2 (laguna-xs-2.1) | 10/10 | 1.2 s | |
+| fast-json.3 (gpt-oss-20b) | 6/10 | **147 s** | NVIDIA queue; 3 timeouts. Last in its chain, so rarely reached; drop candidate |
+| general, old (mistral-large-4-1t) | **0/10** | **83 s** | always reasons (`enable_thinking` ignored, `reasoning_effort` → 400) → **empty content**, which is not an error, so no fallback |
+| general.2, old (nemotron-3.5-super-vl, thinking on) | 3/10 | 9 s | empty content (thinking ate the budget) |
+| nemotron-3.5-super-vl, **thinking off** | 4/4 direct → **10/10** via gateway | **1.2 s** | **new `general` primary** |
+| reasoning (nemotron-3-ultra) | 5/10 | 24 s | short-note task only; thinking is expected here, kept |
+| local qwen3.8-27b (default) | 3/10 | 40 s | empty content; with `think: false` 4/4 at ~4 s (litellm 1.106 `ollama_chat`) → set on `private` + `local-backup` |
+| local gemma4:e4b-it-q8_0 | 10/10 | 8 s | new `private.2` (E2) |
+
+**Changes (deployed config `0cf55c3a`):** `general` = nemotron-super-vl (thinking off) → `general.2` = laguna-xs-2.1;
+`long-context` = nemotron-super-vl (thinking off) → mistral-large-4; qwen `think: false`; `num_retries: 0` (ADR 0004
+update). Live smoke after: fast-json 0.4 s, general 0.4 s, reasoning 0.8 s, long-context 0.3 s, embed OK.
+**Lesson:** a reasoning model under a fixed `max_tokens` fails *silently* (empty 200), and fallbacks do not catch
+that. Turn thinking off for every non-`reasoning` group, and score empty replies as failures.

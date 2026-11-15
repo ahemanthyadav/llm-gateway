@@ -51,11 +51,17 @@ Owner steps and exact commands: `~/Documents/passion_projects/ai/AI-PENDING-WORK
 
 | # | Task | Status | Deps |
 |---|------|--------|------|
-| 16 | Deploy ADR 0003–0005 config (`ops/deploy.sh`), live smoke incl. `private` + `local-backup` | ⏳ | Ollama on LAN + `ollama-base-url` Secret field (owner) |
-| 17 | Live failover drill: temp deployment on a dead endpoint / rpm 1 → call lands on next model | ⏳ | 16 |
-| 18 | Project keys: market-analyst (general,reasoning 6/min), opencode (auto,… 10/min) | ⏳ | 16 (owner runs new-project.sh) |
-| 19 | OpenRouter + Groq keys → `probe-models.sh` → provider pools ahead of `local-backup` (ADR 0004 §3); replace the stale 2024 Groq/Gemini/OpenRouter entries | ⏳ | owner keys |
-| 20 | Evaluate Arch-Router-1.5B (Ollama) as `auto` classifier vs rule-based (it missed non-code reasoning) | ⏳ | 16 |
-| 21 | Presidio PII-masking guardrail on cloud capabilities (safety net; `private` stays the real control) | ⏳ | — |
-| 22 | Bake-off: local Qwen3.8 vs cloud chains on marketdata facts (ADR 0002 method) | ⏳ | 16 |
-| 23 | Commit the 7 pre-existing uncommitted files (arch/, ops/) after owner review — not part of ADR 0003–0005 | ⏳ | owner review |
+| 16 | Deploy ADR 0003–0005 config (`ops/deploy.sh`), live smoke | ✅ 2026-11-12 SMOKE-OK + `--live`; `private` fails closed until Ollama listens on the LAN | — |
+| 17 | Failover drill: dead endpoint → next model; group at rpm → skipped | ✅ 2026-11-12 DRILL-OK offline **and live**. Found and fixed: `RateLimitErrorRetries: 1` disabled the rpm skip in production (ADR 0004 update) | — |
+| 18 | Project keys: market-analyst (general,reasoning 6/min), opencode (auto,… 10/min) | ⏳ owner runs `new-project.sh` | — |
+| 19 | OpenRouter + Groq keys → `probe-models.sh` → provider pools ahead of `local-backup`; replace stale 2024 Groq/Gemini/OpenRouter entries | ⏳ blocked | owner keys |
+| 20 | Evaluate Arch-Router-1.5B (Ollama) as `auto` classifier | ⏳ blocked | Ollama on LAN (A2) |
+| 21 | Presidio PII-masking guardrail on cloud capabilities | 📝 ADR 0006 **proposed**: arm64 images exist, orin1 fits; needs owner go-ahead (node + marketdata factcheck risk) | owner decision |
+| 22 | Bake-off of the replacement models (cloud + local) on marketdata facts | ✅ ADR 0002 "Bake-off 2026-11-12": `general` primary mistral-large-4 was 0/10 (always reasons → empty) → nemotron-super-vl thinking-off 10/10 + laguna 10/10; long-context reordered; qwen `think: false` (3/10 → 4/4) | — |
+| 23 | Commit the 7 pre-existing uncommitted files (arch/, ops/) after owner review | ⏳ | owner review |
+| 24 | `probe-models.sh` sent the provider key to the gateway (401) | ✅ fixed: probes the provider directly from the pod | — |
+| 25 | Retirement watch: daily per-group check with fallbacks off + Telegram alert | ✅ CronJob `llm/model-watch` installed (06:30 IST); **Telegram Secret `llm/llm-gateway-alerts` still to create** (owner, see docs/operations.md) | owner Secret |
+| 26 | `private.2` → official `gemma4:e4b-it-q8_0` | ✅ deployed (bake-off 10/10, 8 s) | — |
+| 27 | Slow NVIDIA responses take ~3× `timeout` before failing (181 s at 60), cause unknown (not num_retries/max_retries) | ⏳ open; mitigated by reorder + model-watch SLOW alerts (ADR 0004 update) | — |
+| 28 | Drop or replace `fast-json.3` gpt-oss-20b (median 147 s, timeouts) | ⏳ decide when OpenRouter/Groq pools land (#19) | #19 |
+| 29 | marketdata `manifests/llm/bakeoff.py` counts an empty reply as a first-try pass | ⏳ marketdata repo (one-line fix, mirrors `ops/bakeoff.py`) | — |
