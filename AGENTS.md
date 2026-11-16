@@ -1,5 +1,8 @@
 # llm-gateway — agent guide
 
+> **Installing or deploying a new application/service?** First follow the workspace placement rules in `../../PLACEMENT.md`, which lives outside this repo. They say which machine it goes on: pve2 Coolify, the N100's Coolify, or the k3s workers. If the file isn't there, ask the owner.
+
+
 Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`, `docs/operations.md`, `docs/adr/`.
 
 ## ⚠️ Critical Rules (never break these)
