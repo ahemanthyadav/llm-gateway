@@ -36,11 +36,11 @@ Current models (NVIDIA free tier; order from the 2026-11-12 bake-off on marketda
 
 | Capability | 1st | 2nd | 3rd | last resort |
 |---|---|---|---|---|
-| `fast-json` | nemotron-3.5-lightning-30b-a3b (thinking off) | laguna-xs-2.1 | gpt-oss-20b (slow) | |
+| `fast-json` | nemotron-3.5-lightning-30b-a3b (thinking off) | laguna-xs-2.1 | nemotron-3.5-bolt-e4b | |
 | `general` | nemotron-3.5-super-vl-120b-a12b (thinking off) | laguna-xs-2.1 | → `fast-json` | local Qwen3.8-27B |
 | `reasoning` | nemotron-3-ultra-550b-a55b | mistral-large-4-1t-a52b | → `general` | local Qwen3.8-27B |
 | `long-context` | nemotron-3.5-super-vl-120b-a12b (thinking off) | mistral-large-4-1t-a52b | | |
-| `embed` (2048-dim) | nemotron-3-embed-1b | llama-nemotron-embed-vl-1b-v2 | | |
+| `embed` (sizes differ per model, see docs/embeddings.md) | nemotron-3.5-embed-1b (2048) | nemotron-3.5-embed-8b (4096) | local embeddinggemma:300m (768) | |
 | `private` | local Qwen3.8-27B (think off) | local Gemma 4 E4B (official q8_0) | **no cloud** | |
 
 Live status: `ops/smoke.sh --live` → SMOKE-OK (2026-11-12, after the reorder): fast-json 0.4 s, general 0.3 s,

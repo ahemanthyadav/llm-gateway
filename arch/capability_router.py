@@ -9,25 +9,26 @@ for a capability, and this module resolves the model chain with RPM limits,
 timeouts, and provider metadata.
 """
 
-from __future__ import annotations
-
 import json
 import yaml
-from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional
 
 # ──────────────────────────────────────────────────────────────
-# Model configuration dataclass (mirrors litellm_params + model_info)
+# Model configuration class (mirrors litellm_params + model_info)
 # ──────────────────────────────────────────────────────────────
 
-@dataclass
 class ModelConfig:
-    model_name: str
-    litellm_params: dict
-    model_info: dict
+    def __init__(self, model_name: str, litellm_params: dict, model_info: dict):
+        self.model_name = model_name
+        self.litellm_params = litellm_params
+        self.model_info = model_info
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {
+            "model_name": self.model_name,
+            "litellm_params": self.litellm_params,
+            "model_info": self.model_info,
+        }
 
     @staticmethod
     def from_dict(d: dict) -> "ModelConfig":
@@ -42,11 +43,11 @@ class ModelConfig:
 # Fallback chain representation
 # ──────────────────────────────────────────────────────────────
 
-@dataclass
 class FallbackChain:
-    capability: str
-    primary: ModelConfig
-    fallbacks: List[ModelConfig]  # ordered by precedence
+    def __init__(self, capability: str, primary: ModelConfig, fallbacks: List[ModelConfig]):
+        self.capability = capability
+        self.primary = primary
+        self.fallbacks = fallbacks
 
     def chain(self) -> List[ModelConfig]:
         """Return [primary, fallback1, fallback2, ...]"""
@@ -98,14 +99,14 @@ class CapabilityRouter:
 
         model_list = self._config.get("model_list", [])
         # Index models by model_name
-        by_name: dict[str, ModelConfig] = {}
+        by_name: Dict[str, ModelConfig] = {}
         for m in model_list:
             cfg = self._model_from_dict(m)
             by_name[cfg.model_name] = cfg
 
         # Build fallback map: capability -> [primary, .2, .3, ...]
         fb_map = self._config.get("litellm_settings", {}).get("fallbacks", [])
-        fallback_chains: dict[str, List[ModelConfig]] = {}
+        fallback_chains: Dict[str, List[ModelConfig]] = {}
 
         for entry in fb_map:
             for cap, targets in entry.items():

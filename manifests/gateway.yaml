@@ -47,6 +47,8 @@ spec:
             - {name: OPENROUTER_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: openrouter-api-key, optional: true}}}
             - {name: OLLAMA_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: ollama-api-key, optional: true}}}
             - {name: OLLAMA_BASE_URL, valueFrom: {secretKeyRef: {name: llm-gateway, key: ollama-base-url, optional: true}}}
+            # Redis for shared rate-limit + budget state across replicas (arch/redis_state.py).
+            - {name: REDIS_URL, value: "redis://llm-redis.llm.svc.cluster.local:6379"}
             - {name: LITELLM_TELEMETRY, value: "False"}
             - {name: STORE_MODEL_IN_DB, value: "False"}
           resources:

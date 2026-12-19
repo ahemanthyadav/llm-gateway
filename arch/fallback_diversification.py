@@ -9,8 +9,6 @@ This module validates and enforces that diversification constraint, and
 provides a "diversify" utility if the config ever violates it.
 """
 
-from __future__ import annotations
-
 import json
 from typing import Dict, List, Optional, Set
 
@@ -126,7 +124,7 @@ def validate_fallback_targets_exist(router: CapabilityRouter) -> List[str]:
     in the model_list. Returns list of errors found."""
     errors: List[str] = []
 
-    model_by_name: dict[str, object] = {}
+    model_by_name: Dict[str, object] = {}
     for m in router._config.get("model_list", []):
         model_by_name[m["model_name"]] = m
 

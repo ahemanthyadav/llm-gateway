@@ -39,7 +39,7 @@ Items marked **[no deps]** can be done immediately; items with dependencies must
 
 **Infrastructure items still needing manual k8s changes:**
 - Redis deployment (for Tier 1 #2 to be active at runtime)
-- Prometheus server + service (for Tier 1 #3 to be scraped)
+- Prometheus server + service — ✅ deployed (`llm-prometheus`, ns `llm`) and scraping `llm-gateway:4000/metrics` (target UP). Gateway exposes LiteLLM's built-in `/metrics` via `litellm_settings.success_callback: ["prometheus"]` + `require_auth_for_metrics_endpoint: false`.
 - TimescaleDB backup schedule (cronjob for Tier 2 #11)
 
 ---
@@ -62,6 +62,8 @@ Owner steps and exact commands: `~/Documents/passion_projects/ai/AI-PENDING-WORK
 | 24 | `probe-models.sh` sent the provider key to the gateway (401) | ✅ fixed: probes the provider directly from the pod | — |
 | 25 | Retirement watch: daily per-group check with fallbacks off + Telegram alert | ✅ CronJob `llm/model-watch` installed (06:30 IST); **Telegram Secret `llm/llm-gateway-alerts` still to create** (owner, see docs/operations.md) | owner Secret |
 | 26 | `private.2` → official `gemma4:e4b-it-q8_0` | ✅ deployed (bake-off 10/10, 8 s) | — |
-| 27 | Slow NVIDIA responses take ~3× `timeout` before failing (181 s at 60), cause unknown (not num_retries/max_retries) | ⏳ open; mitigated by reorder + model-watch SLOW alerts (ADR 0004 update) | — |
-| 28 | Drop or replace `fast-json.3` gpt-oss-20b (median 147 s, timeouts) | ⏳ decide when OpenRouter/Groq pools land (#19) | #19 |
-| 29 | marketdata `manifests/llm/bakeoff.py` counts an empty reply as a first-try pass | ⏳ marketdata repo (one-line fix, mirrors `ops/bakeoff.py`) | — |
+| 27 | Slow NVIDIA responses take ~3× `timeout` before failing (181 s at 60) | ✅ 2026-11-26 cause found and fixed for chat: `nvidia_nim` drops `max_retries`, so the OpenAI client made 3 attempts. `max_retries: 0` + `allowed_openai_params: [max_retries]` per deployment (test-enforced; live: 8.2 s at timeout 8, was ~27 s). **Embeddings still 3×** (LiteLLM `max_retries or 2`), ADR 0004 update | — |
+| 28 | Drop or replace `fast-json.3` gpt-oss-20b (median 147 s, timeouts) | ✅ 2026-11-26 retired by NVIDIA (410) → `nemotron-3.5-bolt-e4b` (0.3–0.7 s). Same family as the primary; a third family comes with the provider pools (#19) | — |
+| 29 | marketdata `manifests/llm/bakeoff.py` counts an empty reply as a first-try pass | ✅ 2026-11-26 fixed + test in the marketdata working tree (17/17), **uncommitted** there | owner commit |
+| 30 | `embed` down: both NVIDIA embedding models retired (410 Gone), unnoticed because the watch has no Telegram Secret (#25) | ✅ 2026-11-26 `embed` → `nemotron-3.5-embed-1b` (2048-dim), `embed.2` → `nemotron-3.5-embed-8b` (4096-dim), `embed.3` → local `embeddinggemma:300m` (needs A2). Deployed `fe4a4f8f`, SMOKE-OK `--live`, MODEL-WATCH-OK | — |
+| 31 | marketdata: `headline_embeddings` rows carry the retired model name, so semantic search only sees headlines embedded from now on | ⏳ marketdata decision: re-embed old headlines with the new model (rpm 2) or let them age out | owner |

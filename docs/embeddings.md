@@ -8,13 +8,19 @@ covers batch embedding, caching, and best practices.
 
 ## Configured Embedding Models
 
-| Model | Family | RPM | Input Type | Dimensions |
-|-------|--------|-----|------------|------------|
-| nemotron-3-embed-1b | nemotron-embed | 2/min | query | 2048 |
-| llama-nemotron-embed-vl-1b-v2 | llama-nemotron-embed | 1/min | query | 768 |
+| Group | Model | Provider | RPM | Dimensions |
+|-------|-------|----------|-----|------------|
+| `embed` | nemotron-3.5-embed-1b | NVIDIA | 2/min | 2048 |
+| `embed.2` | nemotron-3.5-embed-8b | NVIDIA | 1/min | 4096 |
+| `embed.3` | embeddinggemma:300m | workstation Ollama (last resort) | 30/min | 768 |
 
-Both are asymmetric: `input_type=query` is set per deployment. The fallback chain is
-`embed` → `embed.2`.
+The NVIDIA models are asymmetric: `input_type=query` is set per deployment. The fallback chain is
+`embed` → `embed.2` → `embed.3`. Replaced 2026-11-26 after NVIDIA retired nemotron-3-embed-1b and
+llama-nemotron-embed-vl-1b-v2 (410 Gone).
+
+**Vectors from different models are not comparable**, and the three models have different sizes. If you store
+vectors, send `"disable_fallbacks": true`, store the `x-litellm-model-name` response header with each vector, and
+re-embed when the model changes.
 
 ## Batch Embedding
 
@@ -47,7 +53,7 @@ for i, item in enumerate(response.data):
     print(f"Text {i}: {len(vector)}-dim vector")
 ```
 
-**Rate limit:** The `embed` chain allows 2 + 1 = 3 requests/minute total. For large batch jobs,
+**Rate limit:** The NVIDIA part of the `embed` chain allows 2 + 1 = 3 requests/minute total. For large batch jobs,
 split across multiple minutes or request a higher `rpm_limit` for your project key.
 
 ## Caching Embeddings
@@ -80,7 +86,7 @@ def get_embedding(client, text, model="embed"):
 ## Best Practices
 
 - **Use capability names, not model IDs:** Clients ask for `embed`, never
-  `nemotron-3-embed-1b`. This lets you swap models without client changes.
+  `nemotron-3.5-embed-1b`. This lets you swap models without client changes.
 - **Batch inputs:** One request with 10 texts is faster than 10 requests with 1 text each.
 - **Cache aggressively:** Embeddings don't change; cache by model + input hash.
 - **Watch RPM:** The embed chain is limited to 3 req/min. Large jobs need planning.
