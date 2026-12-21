@@ -96,6 +96,15 @@ class Config(unittest.TestCase):
             if m["model_info"].get("gw_cost") not in ("test", "router"):   # router = strategy marker, no provider
                 self.assertIn("timeout", m["litellm_params"], f"{m['model_name']}: no timeout")
 
+    def test_nvidia_chat_makes_one_attempt_per_call(self):
+        """ADR 0004 update 2026-11-26: the nvidia_nim provider drops max_retries unless it is explicitly allowed, and
+        the OpenAI client then makes 3 attempts, so a timeout costs 3x `timeout`."""
+        for m in CFG["model_list"]:
+            p = m["litellm_params"]
+            if str(p.get("model", "")).startswith("nvidia_nim/") and m["model_info"].get("mode") != "embedding":
+                self.assertEqual(p.get("max_retries"), 0, f"{m['model_name']}: max_retries must be 0")
+                self.assertIn("max_retries", p.get("allowed_openai_params", []), f"{m['model_name']}: not allowed")
+
     def test_auto_routes_only_to_public_cloud_first_capabilities(self):
         """ADR 0005: `auto` forwards to capabilities (keeping their chains) and never to `private`."""
         (auto,) = groups()["auto"]

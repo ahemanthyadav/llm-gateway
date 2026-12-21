@@ -74,3 +74,13 @@ Probes were done directly from the pod.
 update). Live smoke after: fast-json 0.4 s, general 0.4 s, reasoning 0.8 s, long-context 0.3 s, embed OK.
 **Lesson:** a reasoning model under a fixed `max_tokens` fails *silently* (empty 200), and fallbacks do not catch
 that. Turn thinking off for every non-`reasoning` group, and score empty replies as failures.
+
+## Update 2026-11-26: three more retirements
+`ops/model-watch.py` reported 410 Gone for `embed` (nemotron-3-embed-1b), `embed.2` (llama-nemotron-embed-vl-1b-v2) and
+`fast-json.3` (gpt-oss-20b); `embed` had no working model. Replaced from a live direct probe of NVIDIA's catalogue:
+- `embed` → nemotron-3.5-embed-1b (2048-dim, 0.3 s); `embed.2` → nemotron-3.5-embed-8b (4096-dim, 1.6–14 s). The other
+  five embedding ids in the catalogue return 404 for this account. `embed.3` → local embeddinggemma:300m.
+- `fast-json.3` → nemotron-3.5-bolt-e4b (0.7 s, exact JSON). Too slow for this slot: step-5-preview (5–8 s, one
+  truncated reply), minimax-m3.1-flash and kimi-k3.1-pro (30–40 s). glm-5.3-flash timed out; gemma-3 ids 404.
+- Not bake-off scored on marketdata facts yet: `fast-json.3` is last in its chain and embeddings are not part of it.
+

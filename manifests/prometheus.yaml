@@ -1,0 +1,88 @@
+# Prometheus server + service for llm-gateway observability (arch/metrics.py).
+# Scrapes gateway metrics, node exporters, and Redis. Deploy on TX2.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-prometheus
+  namespace: llm
+  labels:
+    app: llm-prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-prometheus}
+  template:
+    metadata:
+      labels: {app: llm-prometheus}
+    spec:
+      # Runs on any available node with sufficient resources
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.53.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {containerPort: 9090, name: http}
+          args:
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.path=/prometheus"
+            - "--web.console.libraries=/etc/prometheus/console_libraries"
+            - "--web.console.templates=/etc/prometheus/consoles"
+            - "--web.enable-lifecycle"
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: storage, mountPath: /prometheus}
+          resources:
+            requests: {memory: 256Mi, cpu: 100m}
+            limits: {memory: 512Mi, cpu: "500m"}
+      volumes:
+        - name: config
+          configMap:
+            name: llm-prometheus-config
+        - name: storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-prometheus
+  namespace: llm
+  labels:
+    app: llm-prometheus
+spec:
+  selector: {app: llm-prometheus}
+  ports:
+    - {name: http, port: 9090, targetPort: http}
+---
+# Prometheus configuration — scrapes gateway, node exporters, Redis.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-prometheus-config
+  namespace: llm
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    scrape_configs:
+      - job_name: "llm-gateway"
+        static_configs:
+          - targets: ["llm-gateway.llm.svc.cluster.local:4000"]
+      - job_name: "llm-redis"
+        static_configs:
+          - targets: ["llm-redis.llm.svc.cluster.local:9121"]
+      - job_name: "node-exporter"
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: instance
+          - target_label: __address__
+            replacement: ${1}:9100
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: kubernetes_node

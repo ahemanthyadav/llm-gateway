@@ -24,8 +24,8 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 
 5. **NVIDIA free tier: per-deployment `rpm` sum ≤ 30** (tested). Paid models only in chains of projects with a budget.
 
-6. **Cluster rules from the marketdata repo apply** (pi2 fragile, no registry, never `crictl rmi --prune`, TX2 config
-   load-bearing): `../marketdata/AGENTS.md`.
+6. **Cluster rules from the marketdata repo apply** (pi2 fragile — 1 GB worker, ex-control-plane moved to N100/minipc;
+   no registry, never `crictl rmi --prune`, TX2 config load-bearing): `../marketdata/AGENTS.md`.
 
 ## 🆕 Architecture Enhancements (new in this session)
 
@@ -137,7 +137,7 @@ Shared LLM gateway (LiteLLM 1.106.0) for all home-lab projects. Read `README.md`
 
 **Remaining infrastructure (requires k8s changes outside this repo):**
 - Redis deployment (for `arch/redis_state.py` to be active at runtime)
-- Prometheus server + service (for `arch/metrics.py` to be scraped)
+- Prometheus server + service — ✅ deployed (`llm-prometheus`, ns `llm`) and scraping `llm-gateway:4000/metrics` (target UP). Gateway exposes LiteLLM's built-in `/metrics` via `litellm_settings.success_callback: ["prometheus"]` + `require_auth_for_metrics_endpoint: false` in `config/litellm.yaml`. Note: `/metrics` 307-redirects to `/metrics/`; Prometheus follows redirects.
 - TimescaleDB backup cronjob (schedule `ops/backup-db.sh`)
 
 

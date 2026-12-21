@@ -1,0 +1,67 @@
+# TimescaleDB backup CronJob — pgBackRest-style backup of the litellm database.
+# Runs daily on TX2, backs up to /mnt/tx2-ssd/backups with 30-day retention.
+# Deploy with: kubectl apply -f manifests/timescaledb-backup.yaml
+# Note: Secret `timescaledb-auth` (field: password) must exist in the market-data namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: litellm-timescaledb-backup
+  namespace: llm
+  labels:
+    app: litellm-backup
+spec:
+  schedule: "0 2 * * *"              # 02:00 daily, before marketdata's pg-backup window
+  timeZone: Asia/Kolkata
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: ahytx2-desktop}
+          tolerations:
+            - {key: gpu, operator: Equal, value: "true", effect: NoSchedule}
+          containers:
+            - name: backup
+              image: postgres:15-alpine
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  NAMESPACE="market-data"
+                  OUTPUT_DIR="/mnt/tx2-ssd/backups"
+                  RETENTION_DAYS=30
+                  DBHOST="timescaledb.${NAMESPACE}.svc.cluster.local"
+                  DBUSER="litellm"
+                  DBNAME="litellm"
+                  mkdir -p "$OUTPUT_DIR"
+                  TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+                  BACKUP_FILE="${OUTPUT_DIR}/litellm-${TIMESTAMP}.sql.gz"
+                  PGPW=$(kubectl -n "$NAMESPACE" get secret timescaledb-auth -o jsonpath='{.data.password}' | base64 -d)
+                  kubectl -n "$NAMESPACE" exec -i timescaledb-0 -- env PGPASSWORD="$PGPW" \
+                    pg_dump -U "$DBUSER" -d "$DBNAME" -h "$DBHOST" -p 5432 \
+                    | gzip > "$BACKUP_FILE"
+                  unset PGPW
+                  echo "Backup complete: $BACKUP_FILE"
+                  find "$OUTPUT_DIR" -name "litellm-*.sql.gz" -mtime +$RETENTION_DAYS -delete -print 2>/dev/null || true
+                  echo "Backup retention: $RETENTION_DAYS days"
+              volumeMounts:
+                - {name: backup-dir, mountPath: /mnt/tx2-ssd/backups}
+              resources:
+                requests: {memory: 256Mi, cpu: 100m}
+                limits: {memory: 512Mi, cpu: "500m"}
+          volumes:
+            - name: backup-dir
+              hostPath:
+                path: /mnt/tx2-ssd/backups
+                type: DirectoryOrCreate

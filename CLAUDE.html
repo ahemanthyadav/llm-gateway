@@ -1,0 +1,40 @@
+<h1 id="claudemd">CLAUDE.md</h1>
+<p>This file provides guidance to Claude Code when working with this repository.</p>
+<h2 id="what-this-is">What this is</h2>
+<p>llm-gateway: Shared LiteLLM gateway for all home-lab projects.
+LiteLLM 1.106.0 on TX2 (k3s, <code>llm</code> namespace). Routes via capability chains.</p>
+<h2 id="commands">Commands</h2>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Validate config</span>
+python3<span class="w"> </span>tests/test_config.py
+
+<span class="c1"># Deploy</span>
+./ops/deploy.sh
+
+<span class="c1"># Smoke test</span>
+./ops/smoke.sh
+
+<span class="c1"># New project key</span>
+./ops/new-project.sh<span class="w"> </span>&lt;namespace&gt;
+
+<span class="c1"># Rotate keys</span>
+./ops/rotate-keys.sh<span class="w"> </span><span class="o">[</span>--all<span class="o">]</span><span class="w"> </span><span class="o">[</span>--dry-run<span class="o">]</span>
+</code></pre></div>
+
+<h2 id="architecture">Architecture</h2>
+<ul>
+<li><strong>Config</strong>: <code>config/litellm.yaml</code> (git-tracked, never edit in UI)</li>
+<li><strong>Routing</strong>: <code>arch/capability_router.py</code> — capability → fallback chains</li>
+<li><strong>Budget</strong>: <code>arch/rpm_budget.py</code> (NVIDIA free tier ≤30 RPM), <code>arch/budget_enforcer.py</code></li>
+<li><strong>Keys</strong>: <code>arch/project_key.py</code> — <code>sk-</code> + 48 chars, scoped per namespace</li>
+<li><strong>Providers</strong>: 10 (NVIDIA, Gemini, Groq, Cloudflare, GitHub, Cerebras, OpenAI, Anthropic, OpenRouter, Ollama)</li>
+<li><strong>DB</strong>: TimescaleDB in <code>llm</code> namespace (separate from marketdata)</li>
+</ul>
+<h2 id="rules">Rules</h2>
+<ol>
+<li><strong>Never print secrets</strong> — Provider keys, master key, salt in k8s Secrets only</li>
+<li><strong>Config in git</strong> — <code>config/litellm.yaml</code> only; never edit in UI</li>
+<li><strong>Capability contract</strong> — <code>fast-json</code>, <code>general</code>, <code>reasoning</code>, <code>long-context</code>, <code>embed</code>, <code>private</code>, <code>auto</code> (never rename/remove)</li>
+<li><strong><code>private</code> = local-only</strong> — Never add cloud model; never cloud fallback; <code>auto</code> never routes to <code>private</code></li>
+<li><strong>NVIDIA free tier</strong> — Per-deployment RPM sum ≤ 30</li>
+<li><strong>Cluster rules from marketdata apply</strong> — pi2 fragile, no registry, TX2 config load-bearing</li>
+</ol>

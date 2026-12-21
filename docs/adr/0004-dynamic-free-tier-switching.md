@@ -37,6 +37,19 @@ Measured by the bake-off and `ops/model-watch.py`: a timed-out NVIDIA deployment
   timeouts on a slowly answering upstream). Mitigations in place: slow models moved out of primary slots (ADR 0002
   bake-off 2026-11-12) and `ops/model-watch.py` flags SLOW/FAIL daily. Open question for a later session.
 
+## Update 2026-11-26: the 3× timeout cause, and the fix
+Client logging in the pod showed three HTTP attempts per call ("Retrying request … 1 retry left"), each running the full
+`timeout`. In LiteLLM 1.106.0 the `nvidia_nim` provider does not list `max_retries` as a supported parameter, so the
+value is dropped before the OpenAI-compatible handler, which then uses a hard-coded default of 2 retries
+(`inference_params.pop("max_retries", 2)`). That is why neither `num_retries` nor `max_retries: 0` changed anything.
+A hung local socket confirmed it: `nvidia_nim/` always made 3 attempts, `openai/` made 1.
+- **Fix:** every NVIDIA chat deployment has `max_retries: 0` and `allowed_openai_params: [max_retries]`, which lets the
+  parameter through (hung socket: 1 attempt; real slow model at timeout 8: 8.2 s, was ~27 s). `tests/test_config.py`
+  enforces both keys. Retries on 5xx still come from `retry_policy`.
+- **Not fixed: embeddings.** The embedding handler computes `max_retries or DEFAULT_MAX_RETRIES`, so 0 becomes 2 and
+  `allowed_openai_params` has no effect (measured: 3 attempts). A timed-out `embed` call still costs 3× `timeout`.
+- Re-check both after a LiteLLM upgrade.
+
 ## Update 2026-11-12: layer 1 (proactive rpm skip) was not working in production
 `ops/failover-drill.sh --live`: 9 paced calls inside one minute to `fast-json` (rpm 5) were all served by the capped
 deployment, with 0 fallbacks. In-pod bisection of `router_settings` (litellm 1.106.0) found the cause:
