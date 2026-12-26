@@ -74,12 +74,18 @@ class FallbackChain:
 # Capability router: builds chains from a litellm.yaml-like config
 # ──────────────────────────────────────────────────────────────
 
+# Public capability names that must be registered even without a fallbacks entry
+# (e.g. single-provider `embed` or complexity-routed `auto`).
+STANDALONE_CAPABILITIES = ("fast-json", "general", "reasoning", "long-context", "embed", "private", "auto")
+
+
 class CapabilityRouter:
     """Resolves capability names to model chains with cross-family diversification."""
 
     def __init__(self, config_path: str = "config/litellm.yaml") -> None:
         self.config_path = config_path
         self._config = self._load_config(config_path)
+        self._by_name: Dict[str, ModelConfig] = {}
         self._chains: Dict[str, FallbackChain] = {}
         self._build_chains()
 
@@ -103,6 +109,7 @@ class CapabilityRouter:
         for m in model_list:
             cfg = self._model_from_dict(m)
             by_name[cfg.model_name] = cfg
+        self._by_name = by_name
 
         # Build fallback map: capability -> [primary, .2, .3, ...]
         fb_map = self._config.get("litellm_settings", {}).get("fallbacks", [])
@@ -119,6 +126,11 @@ class CapabilityRouter:
                     if t in by_name:
                         chain.append(by_name[t])
                 fallback_chains.setdefault(cap, []).extend(chain)
+
+        # Register standalone public capabilities (e.g. `embed` with no fallbacks, `auto` complexity router)
+        for cap in STANDALONE_CAPABILITIES:
+            if cap in by_name and cap not in fallback_chains:
+                fallback_chains[cap] = [by_name[cap]]
 
         # Deduplicate while preserving order
         for cap in fallback_chains:
@@ -152,6 +164,39 @@ class CapabilityRouter:
     def all_capabilities(self) -> List[str]:
         """Return list of registered capability names."""
         return list(self._chains.keys())
+
+    def expand_capability(self, capability: str) -> List[str]:
+        """Return ordered, deduplicated model names reachable from *capability*.
+
+        Traverses both `litellm_settings.fallbacks` transitively (e.g. general -> fast-json -> fast-json.2)
+        and `complexity_router_config.tiers` (for `auto`), preventing cycles.
+        """
+        expanded: List[str] = []
+        visited: set[str] = set()
+
+        def visit(name: str) -> None:
+            if name in visited:
+                return
+            visited.add(name)
+            expanded.append(name)
+
+            # Traverse complexity router tier targets (e.g. `auto`)
+            model_cfg = self._by_name.get(name)
+            if model_cfg is not None:
+                tiers = (
+                    model_cfg.litellm_params.get("complexity_router_config", {}).get("tiers", {})
+                )
+                for target in tiers.values():
+                    visit(target)
+
+            # Traverse fallback targets transitively
+            chain = self.get_chain(name)
+            if chain is not None:
+                for fb in chain.fallbacks:
+                    visit(fb.model_name)
+
+        visit(capability)
+        return expanded
 
     def chain_rpm_total(self, capability: str) -> int:
         """Total RPM across the entire fallback chain."""

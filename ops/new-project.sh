@@ -97,11 +97,13 @@ kubectl -n "$TARGET_NS" create secret generic "$SECRET" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 unset KEY
 
-# 4. If rotating an existing key, revoke the old key in LiteLLM
+# 4. If rotating an existing key, revoke the old key in LiteLLM (pass key via stdin, never argv)
 if [ -n "$OLD_KEY" ]; then
-  kubectl -n llm exec -i deploy/llm-gateway -- python3 - "$OLD_KEY" <<'PYEOF' >/dev/null 2>&1 || true
+  printf '%s' "$OLD_KEY" | kubectl -n llm exec -i deploy/llm-gateway -- python3 -c '
 import json, os, sys, urllib.request
-old_key = sys.argv[1]
+old_key = sys.stdin.read().strip()
+if not old_key:
+    sys.exit(0)
 req = urllib.request.Request(
     "http://127.0.0.1:4000/key/delete",
     data=json.dumps({"keys": [old_key]}).encode(),
@@ -111,7 +113,7 @@ req = urllib.request.Request(
     },
 )
 urllib.request.urlopen(req, timeout=15).read()
-PYEOF
+' >/dev/null 2>&1 || true
   unset OLD_KEY
 fi
 

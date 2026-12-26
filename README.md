@@ -32,16 +32,16 @@ Ask for a **capability**, never a vendor model:
 routing (a deployment at its `rpm` is skipped before the call, proven live by `ops/failover-drill.sh --live`), no retry
 on 429 or timeout (straight to the next model), a 60 s cooldown. Deployed (config `49322850`).
 
-Current models (NVIDIA free tier; order from the 2026-11-12 bake-off on marketdata facts, ADR 0002):
+Current models (`config/litellm.yaml` is the single source of truth; order per ADR 0002 bake-off and live probes):
 
-| Capability | 1st | 2nd | 3rd | last resort |
-|---|---|---|---|---|
-| `fast-json` | nemotron-3.5-lightning-30b-a3b (thinking off) | laguna-xs-2.1 | nemotron-3.5-bolt-e4b | |
-| `general` | nemotron-3.5-super-vl-120b-a12b (thinking off) | laguna-xs-2.1 | → `fast-json` | local Qwen3.8-27B |
-| `reasoning` | nemotron-3-ultra-550b-a55b | mistral-large-4-1t-a52b | → `general` | local Qwen3.8-27B |
-| `long-context` | nemotron-3.5-super-vl-120b-a12b (thinking off) | mistral-large-4-1t-a52b | | |
-| `embed` (sizes differ per model, see docs/embeddings.md) | nemotron-3.5-embed-1b (2048) | nemotron-3.5-embed-8b (4096) | local embeddinggemma:300m (768) | |
-| `private` | local Qwen3.8-27B (think off) | local Gemma 4 E4B (official q8_0) | **no cloud** | |
+| Capability | Primary | Cloud fallbacks | Last resort |
+|---|---|---|---|
+| `fast-json` | nemotron-3.5-lightning-30b-a3b (thinking off) | cloudflare-gpt-oss-20b → laguna-xs-2.1 → nemotron-3-nano-omni → groq-gpt-oss-20b → gemini-3.5-flash-lite | — |
+| `general` | nemotron-3.5-super-vl-120b-a12b (thinking off) | cloudflare-llama-3.1-8b → laguna-xs-2.1 → `fast-json` → groq-gpt-oss-120b → gemini-3.8-flash | local Qwen3.8-27B |
+| `reasoning` | qwen4-35b-a3b | cloudflare-gpt-oss-120b → laguna-xs-2.1 → `general` → gemini-3.8-flash | local Qwen3.8-27B |
+| `long-context` | nemotron-3.5-super-vl-120b-a12b (thinking off) | laguna-xs-2.1 → gemini-3.5-flash-lite | — |
+| `embed` | local Ollama `embeddinggemma:300m` (768-dim, single vector space) | — | — |
+| `private` | local Qwen3.8-27B (think off) | **no cloud** (`turn_off_message_logging: true` keeps payloads off cloud tracers) | local Gemma 4 E4B (official q8_0) |
 
 Live status: `ops/smoke.sh --live` → SMOKE-OK (2026-11-12, after the reorder): fast-json 0.4 s, general 0.3 s,
 reasoning 0.7 s, long-context 0.4 s, embed OK. `private` fails closed while the workstation's Ollama listens only on

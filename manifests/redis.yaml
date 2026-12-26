@@ -1,5 +1,5 @@
-# Redis for llm-gateway — shared rate-limit + budget state across replicas (arch/redis_state.py).
-# Deploy on TX2 alongside the gateway. No registry — image pulled/retagged locally.
+# Redis for llm-gateway — shared rate-limit + budget state across replicas.
+# Pinned to TX2 alongside the gateway (never schedules on fragile 1 GB Pis — Rule 6).
 # redis-exporter sidecar exposes Prometheus metrics on :9121.
 apiVersion: v1
 kind: Namespace
@@ -21,7 +21,9 @@ spec:
     metadata:
       labels: {app: llm-redis}
     spec:
-      # Runs on any available node; Redis is ephemeral (counters rebuild on restart)
+      nodeSelector: {kubernetes.io/hostname: ahytx2-desktop}
+      tolerations:
+        - {key: gpu, operator: Equal, value: "true", effect: NoSchedule}
       containers:
         - name: redis
           image: redis:7.2-alpine
@@ -36,7 +38,7 @@ spec:
         # Sidecar: exposes Redis metrics for Prometheus scraping on :9121.
         # Reaches Redis via localhost:6379 within the same pod.
         - name: redis-exporter
-          image: oliver006/redis_exporter:latest
+          image: oliver006/redis_exporter:v1.62.0
           imagePullPolicy: IfNotPresent
           args:
             - "--redis.addr=redis://localhost:6379"
@@ -47,7 +49,7 @@ spec:
             requests: {memory: 64Mi, cpu: 50m}
             limits: {memory: 128Mi, cpu: "200m"}
 ---
-# In-cluster clients: redis.llm.svc.cluster.local:6379
+# In-cluster clients: llm-redis.llm.svc.cluster.local:6379
 # Prometheus scrapes metrics at llm-redis.llm.svc.cluster.local:9121
 apiVersion: v1
 kind: Service

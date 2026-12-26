@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Provider model for llm-gateway multi-provider support.
 
-Defines each AI provider's model catalog, rate limits, capabilities,
-cost structure, and provider-specific metadata. This enables capability-aware
+Defines each AI provider's illustrative model catalog, rate limits, capabilities,
+cost structure, and provider-specific metadata (used by arch/cost_estimator.py;
+live routing lives exclusively in config/litellm.yaml). This enables capability-aware
 model selection across NVIDIA, Google Gemini, Groq Cloud, Cloudflare Workers AI,
-from arch.capability_router import CapabilityRouter
 GitHub Models, and Cerebras Inference.
 
 Key design principles:
@@ -102,7 +102,7 @@ PROVIDER_MODELS: Dict[Provider, List[ProviderModelInfo]] = {
         ProviderModelInfo(
             model_name="gpt-oss-20b",
             display_name="gpt-oss-20b",
-            capabilities={"fast-json", "general", "embed"},
+            capabilities={"fast-json", "general"},
             provider=Provider.NVIDIA,
             cost_per_1k_tokens=0.0,
             max_output_tokens=4096,

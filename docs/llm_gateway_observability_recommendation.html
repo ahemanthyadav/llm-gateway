@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway — Observability & Continuous Improvement Plan</title>
+<style>
+:root{
+  --bg:#0b1020;--panel:#121a2d;--panel2:#172239;--text:#e8eefb;--muted:#a8b5cc;
+  --line:#293752;--accent:#7dd3fc;--accent2:#a78bfa;--green:#86efac;--amber:#fcd34d;
+  --red:#fca5a5;--shadow:0 14px 36px rgba(0,0,0,.22)
+}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#0b1020,#0e1628 55%,#0b1020);color:var(--text);
+font:15px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1120px;margin:auto;padding:38px 24px 70px}
+.hero{padding:42px;border:1px solid var(--line);border-radius:24px;background:
+radial-gradient(circle at 85% 15%,rgba(125,211,252,.14),transparent 32%),
+radial-gradient(circle at 15% 90%,rgba(167,139,250,.13),transparent 35%),var(--panel);box-shadow:var(--shadow)}
+.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.13em;text-transform:uppercase;font-size:12px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.08;margin:14px 0}
+h2{font-size:25px;margin:0 0 16px}
+h3{font-size:17px;margin:0 0 9px}
+p{margin:8px 0;color:var(--muted)}
+.lead{font-size:18px;max-width:850px}
+.pills{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}
+.pill{border:1px solid var(--line);background:rgba(255,255,255,.04);padding:6px 11px;border-radius:99px;color:#d8e5f8;font-size:12px}
+section{margin-top:34px}
+.grid{display:grid;grid-template-columns:repeat( auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:var(--shadow)}
+.card p{font-size:14px}
+.kicker{color:var(--accent);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.callout{border-left:4px solid var(--accent);background:rgba(125,211,252,.08);padding:17px 20px;border-radius:0 12px 12px 0;color:#dceaf8}
+.callout strong{color:white}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--panel2);color:#dce8fa;font-size:13px}
+td{color:var(--muted);font-size:14px}
+tr:last-child td{border-bottom:0}
+.tag{display:inline-block;padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(134,239,172,.12);color:var(--green)}
+.tag.optional{background:rgba(252,211,77,.12);color:var(--amber)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0}
+.flow span{padding:10px 13px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;font-size:13px;color:#e5edfa}
+.arrow{color:var(--accent);font-weight:800}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d19;border:1px solid var(--line);padding:17px;border-radius:12px;color:#c9dcf7;font-size:13px;line-height:1.55}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#c4b5fd}
+ul,ol{color:var(--muted);padding-left:22px}
+li{margin:6px 0}
+.phase{display:grid;grid-template-columns:110px 1fr;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.phase:last-child{border:0}
+.week{color:var(--accent);font-weight:800}
+.small{font-size:12px;color:var(--muted)}
+footer{margin-top:38px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:12px}
+@media(max-width:640px){.wrap{padding:18px 14px 45px}.hero{padding:26px 20px}.phase{grid-template-columns:1fr;gap:3px}th,td{padding:9px;font-size:12px}}
+@media print{body{background:white;color:#111}.hero,.card,table,pre{box-shadow:none;break-inside:avoid}.hero,.card,table{background:#fff;color:#111;border-color:#bbb}p,td,ul,ol,footer{color:#333}th{background:#eee;color:#111}.callout{background:#eef8fc;color:#111}}
+
+.diagram{background:#0a1120;border:1px solid var(--line);border-radius:16px;padding:18px;overflow-x:auto;margin:16px 0}
+.diagram svg{display:block;width:100%;height:auto;min-width:680px}
+.diagram .box{fill:#17243a;stroke:#45617f;stroke-width:1.5}
+.diagram .box-blue{fill:#102b40;stroke:#38bdf8;stroke-width:1.7}
+.diagram .box-purple{fill:#241d3e;stroke:#a78bfa;stroke-width:1.7}
+.diagram .box-green{fill:#142f2b;stroke:#4ade80;stroke-width:1.7}
+.diagram .box-amber{fill:#382d18;stroke:#fbbf24;stroke-width:1.7}
+.diagram text{font-family:Inter,ui-sans-serif,system-ui,sans-serif;fill:#e8eefb;font-size:13px}
+.diagram .label{fill:#a8b5cc;font-size:11px}
+.diagram .title{font-weight:700;font-size:14px}
+.diagram .arrowline{stroke:#8aa6c7;stroke-width:1.8;fill:none;marker-end:url(#arrow)}
+.diagram .dashed{stroke-dasharray:5 5}
+.diagram-note{font-size:12px;color:var(--muted);margin:8px 2px 0}
+
+
+/* Readability refresh */
+:root {
+  color-scheme: light;
+  --bg: #f4f7fb;
+  --panel: #ffffff;
+  --panel2: #edf3f9;
+  --text: #172337;
+  --muted: #526176;
+  --line: #d8e1ec;
+  --accent: #075985;
+  --accent2: #6d28d9;
+  --green: #166534;
+  --amber: #92400e;
+  --red: #991b1b;
+  --shadow: 0 5px 18px rgba(20, 40, 70, .06);
+}
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.75;
+  letter-spacing: .005em;
+}
+.wrap { max-width: 1040px; padding: 30px 28px 76px; }
+.hero {
+  padding: 42px 46px;
+  background: linear-gradient(135deg, #ffffff 0%, #edf5fc 100%);
+  border-color: #cfdeec;
+  box-shadow: 0 10px 30px rgba(20, 40, 70, .07);
+}
+.eyebrow, .kicker { color: #075985; }
+h1 { color: #10243b; letter-spacing: -.035em; }
+h2 {
+  color: #142b45;
+  font-size: clamp(23px, 3vw, 29px);
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+h3 { color: #203b59; line-height: 1.35; }
+p, li { color: var(--muted); }
+.lead { color: #40536b; line-height: 1.65; }
+section { margin-top: 48px; }
+.card {
+  background: #fff;
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+  padding: 22px;
+}
+.card p { font-size: 15px; line-height: 1.7; }
+.callout {
+  background: #eaf5fc;
+  border-left-color: #0284c7;
+  color: #27445f;
+  padding: 20px 23px;
+  line-height: 1.7;
+}
+.callout strong { color: #123653; }
+.pill {
+  color: #29435d;
+  background: #fff;
+  border-color: #d5e1ed;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+.flow span {
+  color: #203b59;
+  background: #f4f8fc;
+  border-color: #d4e0ec;
+  font-size: 14px;
+}
+.arrow { color: #0875a5; }
+table {
+  display: block;
+  overflow-x: auto;
+  background: #fff;
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+th, td { padding: 14px 16px; }
+th { background: #eaf1f8; color: #203b59; font-size: 14px; }
+td { color: #526176; font-size: 14px; line-height: 1.6; }
+pre {
+  background: #142338;
+  color: #e5eef8;
+  border-color: #263e5b;
+  padding: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  tab-size: 2;
+}
+code { color: #6d28d9; }
+pre code { color: inherit; }
+.diagram {
+  background: #f8fbfe;
+  border-color: #d7e2ed;
+  padding: 16px;
+}
+.diagram .box { fill: #e9f0f7; stroke: #7690aa; }
+.diagram .box-blue { fill: #e0f2fe; stroke: #0284c7; }
+.diagram .box-purple { fill: #f1eafe; stroke: #8b5cf6; }
+.diagram .box-green { fill: #e5f7ed; stroke: #16a34a; }
+.diagram .box-amber { fill: #fff4dc; stroke: #d97706; }
+.diagram text { fill: #1e344d; }
+.diagram .label { fill: #526176; }
+.diagram .arrowline { stroke: #617b96; }
+.diagram-note { color: #526176; }
+.phase { padding: 20px 0; }
+.week { color: #075985; }
+.tag { background: #e7f6ec; color: #166534; padding: 5px 9px; }
+.tag.optional { background: #fff4dc; color: #92400e; }
+footer { color: #66758a; }
+.toc {
+  margin-top: 24px;
+  padding: 20px 24px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.toc-title {
+  margin: 0 0 10px;
+  color: #203b59;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.toc ol {
+  columns: 2;
+  column-gap: 36px;
+  margin: 0;
+  padding-left: 22px;
+}
+.toc li { break-inside: avoid; margin: 5px 0; }
+.toc a { color: #075985; text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+section[id] { scroll-margin-top: 20px; }
+@media (max-width: 700px) {
+  .wrap { padding: 16px 14px 48px; }
+  .hero { padding: 28px 22px; }
+  .toc ol { columns: 1; }
+  body { font-size: 15px; }
+  .diagram svg { min-width: 620px; }
+}
+@media print {
+  :root { color-scheme: light; }
+  body { background: #fff; color: #111; font-size: 11pt; }
+  .wrap { max-width: none; padding: 0; }
+  .hero, .card, .toc, table, pre, .diagram { box-shadow: none; break-inside: avoid; }
+  .hero, .card, .toc, table, .diagram { background: #fff; color: #111; border-color: #bbb; }
+  h1, h2, h3, .toc-title { color: #111; }
+  p, td, ul, ol, footer { color: #333; }
+  .toc a { color: #111; }
+  .diagram svg { min-width: 0; }
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Architecture recommendation · December 2026</div>
+  <h1>LLM Gateway<br>Observability &amp; Continuous Improvement</h1>
+  <p class="lead">A practical plan to measure the health, performance, cost, and quality of the AI application—and use real production evidence to improve prompts, models, agents, and routing over time.</p>
+  <div class="pills">
+    <span class="pill">LiteLLM</span><span class="pill">Langfuse</span><span class="pill">OpenTelemetry</span>
+    <span class="pill">Prometheus + Grafana</span><span class="pill">Loki</span><span class="pill">Evaluation pipeline</span>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">On this page</div>
+  <ol>
+    <li><a href="#section-1">Executive recommendation</a></li>
+    <li><a href="#section-2">Target architecture</a></li>
+    <li><a href="#section-diagrams">Architecture diagrams</a></li>
+    <li><a href="#section-3">Recommended components</a></li>
+    <li><a href="#section-4">What to measure</a></li>
+    <li><a href="#section-5">Instrumentation requirements</a></li>
+    <li><a href="#section-6">Feedback and evaluation loop</a></li>
+    <li><a href="#section-7">Dashboards and alerts</a></li>
+    <li><a href="#section-8">Prometheus and quota notes</a></li>
+    <li><a href="#section-9">Data ownership and storage</a></li>
+    <li><a href="#section-10">Rollout plan</a></li>
+    <li><a href="#section-11">Improvement agent</a></li>
+    <li><a href="#section-12">Deployment principles</a></li>
+    <li><a href="#section-13">Definition of success</a></li>
+  </ol>
+</nav>
+
+
+<section>
+<h2 id="section-1">1. Executive recommendation</h2>
+<div class="callout"><strong>Build an improvement system, not just a monitoring stack.</strong> Infrastructure metrics show whether services are healthy. LLM observability shows what the application did, what it produced, whether the result was useful, and which model or prompt performed best. Both are required.</div>
+<p>Adopt Langfuse as the primary LLM tracing and evaluation workspace, OpenTelemetry for end-to-end application traces, and Prometheus/Grafana for operational metrics. Add feedback capture and repeatable evaluations before attempting adaptive routing.</p>
+</section>
+
+<section>
+<h2 id="section-2">2. Target architecture</h2>
+<div class="card">
+  <div class="flow"><span>User / Web / Android / Discord</span><b class="arrow">→</b><span>OpenCode / Application</span><b class="arrow">→</b><span>Agent orchestration</span><b class="arrow">→</b><span>LiteLLM gateway</span></div>
+  <div class="flow"><span>Claude</span><span>NVIDIA</span><span>OpenRouter</span><span>Cloudflare / Groq</span><span>Local RTX 3090</span></div>
+  <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+  <div class="grid">
+    <div class="card"><div class="kicker">AI observability</div><h3>Langfuse</h3><p>Traces, prompts, generations, token usage, model metadata, feedback, datasets, evaluations.</p></div>
+    <div class="card"><div class="kicker">Distributed tracing</div><h3>OpenTelemetry</h3><p>Trace requests across application, agents, LiteLLM, MCP tools, APIs, and databases.</p></div>
+    <div class="card"><div class="kicker">Metrics &amp; alerts</div><h3>Prometheus + Grafana</h3><p>Latency, throughput, error rates, quotas, CPU/RAM, GPU/VRAM, and alerting.</p></div>
+    <div class="card"><div class="kicker">Logs</div><h3>Loki</h3><p>Centralized service logs correlated with trace IDs for diagnosis.</p></div>
+  </div>
+  <p class="small">Keep the observability layer independent of model providers. All providers should produce consistent application-level metadata.</p>
+</div>
+</section>
+
+
+<section>
+<h2 id="section-diagrams">Architecture diagrams</h2>
+<p>These diagrams show the logical flow, the telemetry paths, and how production evidence becomes a controlled improvement.</p>
+
+<h3>2A. End-to-end system architecture</h3>
+<div class="diagram" role="img" aria-label="Architecture diagram showing clients, agent orchestration, LiteLLM providers, and observability systems">
+<svg viewBox="0 0 1040 610" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#8aa6c7"/></marker></defs>
+<text x="520" y="25" text-anchor="middle" class="title">AI APPLICATION &amp; MODEL EXECUTION</text>
+<rect x="25" y="48" width="180" height="64" rx="10" class="box"/>
+<text x="115" y="74" text-anchor="middle" class="title">Clients</text><text x="115" y="94" text-anchor="middle" class="label">Web · Android · Discord</text>
+<path d="M205 80 H250" class="arrowline"/>
+<rect x="250" y="48" width="210" height="64" rx="10" class="box-blue"/>
+<text x="355" y="74" text-anchor="middle" class="title">Application / OpenCode</text><text x="355" y="94" text-anchor="middle" class="label">Sessions · API · UI</text>
+<path d="M460 80 H505" class="arrowline"/>
+<rect x="505" y="48" width="220" height="64" rx="10" class="box-purple"/>
+<text x="615" y="74" text-anchor="middle" class="title">Agent orchestration</text><text x="615" y="94" text-anchor="middle" class="label">Python · LangGraph · MCP</text>
+<path d="M725 80 H770" class="arrowline"/>
+<rect x="770" y="48" width="240" height="64" rx="10" class="box-blue"/>
+<text x="890" y="74" text-anchor="middle" class="title">LiteLLM Gateway</text><text x="890" y="94" text-anchor="middle" class="label">Routing · fallback · quotas</text>
+
+<path d="M890 112 V155 H160 V190" class="arrowline"/>
+<path d="M890 155 H380 V190" class="arrowline"/>
+<path d="M890 155 H600 V190" class="arrowline"/>
+<path d="M890 155 H830 V190" class="arrowline"/>
+<rect x="55" y="190" width="210" height="72" rx="10" class="box"/>
+<text x="160" y="218" text-anchor="middle" class="title">Cloud providers</text><text x="160" y="240" text-anchor="middle" class="label">Claude · OpenRouter</text>
+<rect x="275" y="190" width="210" height="72" rx="10" class="box"/>
+<text x="380" y="218" text-anchor="middle" class="title">NVIDIA / hosted</text><text x="380" y="240" text-anchor="middle" class="label">NIM · other APIs</text>
+<rect x="495" y="190" width="210" height="72" rx="10" class="box"/>
+<text x="600" y="218" text-anchor="middle" class="title">Low-cost providers</text><text x="600" y="240" text-anchor="middle" class="label">Cloudflare · Groq</text>
+<rect x="725" y="190" width="210" height="72" rx="10" class="box-green"/>
+<text x="830" y="218" text-anchor="middle" class="title">Local workstation</text><text x="830" y="240" text-anchor="middle" class="label">RTX 3090 · Ollama</text>
+
+<rect x="25" y="315" width="990" height="38" rx="8" fill="#1b2940" stroke="#45617f"/>
+<text x="520" y="339" text-anchor="middle" class="title">OBSERVABILITY &amp; DATA PLANE — provider-independent</text>
+<path d="M355 112 V295 H150 V380" class="arrowline dashed"/>
+<path d="M615 112 V295 H390 V380" class="arrowline dashed"/>
+<path d="M890 112 V295 H630 V380" class="arrowline dashed"/>
+<path d="M615 112 V295 H870 V380" class="arrowline dashed"/>
+
+<rect x="35" y="380" width="220" height="92" rx="10" class="box-purple"/>
+<text x="145" y="408" text-anchor="middle" class="title">Langfuse</text><text x="145" y="431" text-anchor="middle" class="label">Prompts · generations · traces</text><text x="145" y="450" text-anchor="middle" class="label">Feedback · datasets · evals</text>
+<rect x="275" y="380" width="220" height="92" rx="10" class="box-blue"/>
+<text x="385" y="408" text-anchor="middle" class="title">OpenTelemetry Collector</text><text x="385" y="431" text-anchor="middle" class="label">Spans · trace context</text><text x="385" y="450" text-anchor="middle" class="label">Application + MCP services</text>
+<rect x="515" y="380" width="220" height="92" rx="10" class="box-green"/>
+<text x="625" y="408" text-anchor="middle" class="title">Prometheus</text><text x="625" y="431" text-anchor="middle" class="label">Metrics · recording rules</text><text x="625" y="450" text-anchor="middle" class="label">Alerts · quotas · SLOs</text>
+<rect x="755" y="380" width="220" height="92" rx="10" class="box-amber"/>
+<text x="865" y="408" text-anchor="middle" class="title">Loki</text><text x="865" y="431" text-anchor="middle" class="label">Structured logs</text><text x="865" y="450" text-anchor="middle" class="label">Errors · trace correlation</text>
+
+<path d="M145 472 V510 H520" class="arrowline"/>
+<path d="M385 472 V510" class="arrowline"/>
+<path d="M625 472 V510" class="arrowline"/>
+<path d="M865 472 V510 H520" class="arrowline"/>
+<rect x="340" y="510" width="360" height="70" rx="11" class="box-blue"/>
+<text x="520" y="538" text-anchor="middle" class="title">Grafana · dashboards · alerts</text>
+<text x="520" y="559" text-anchor="middle" class="label">Operational view across metrics, logs and traces</text>
+</svg>
+<div class="diagram-note">Solid arrows represent request/model flow. Dashed arrows represent telemetry export. The exact instrumentation path depends on the LiteLLM and Langfuse integration selected.</div>
+</div>
+
+<h3>2B. What happens during one user request</h3>
+<div class="diagram" role="img" aria-label="Sequence diagram showing request execution and telemetry collection">
+<svg viewBox="0 0 1000 420" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="arrow2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#8aa6c7"/></marker></defs>
+<text x="500" y="25" text-anchor="middle" class="title">REQUEST LIFECYCLE &amp; OBSERVABILITY EVENTS</text>
+<g>
+<rect x="25" y="48" width="145" height="48" rx="8" class="box"/><text x="97" y="77" text-anchor="middle">Client</text>
+<rect x="215" y="48" width="155" height="48" rx="8" class="box-blue"/><text x="292" y="77" text-anchor="middle">Agent</text>
+<rect x="415" y="48" width="155" height="48" rx="8" class="box-blue"/><text x="492" y="77" text-anchor="middle">LiteLLM</text>
+<rect x="615" y="48" width="155" height="48" rx="8" class="box"/><text x="692" y="77" text-anchor="middle">Model / MCP</text>
+<rect x="815" y="48" width="160" height="48" rx="8" class="box-purple"/><text x="895" y="77" text-anchor="middle">Telemetry</text>
+</g>
+<g stroke="#42536f" stroke-dasharray="4 5"><path d="M97 96 V380"/><path d="M292 96 V380"/><path d="M492 96 V380"/><path d="M692 96 V380"/><path d="M895 96 V380"/></g>
+<g class="label">
+<path d="M97 125 H292" stroke="#8aa6c7" stroke-width="1.6" marker-end="url(#arrow2)"/><text x="195" y="116" text-anchor="middle">1. Request + session ID</text>
+<path d="M292 175 H492" stroke="#8aa6c7" stroke-width="1.6" marker-end="url(#arrow2)"/><text x="392" y="166" text-anchor="middle">2. Model request</text>
+<path d="M492 225 H692" stroke="#8aa6c7" stroke-width="1.6" marker-end="url(#arrow2)"/><text x="592" y="216" text-anchor="middle">3. Provider/tool call</text>
+<path d="M692 275 H492" stroke="#8aa6c7" stroke-width="1.6" marker-end="url(#arrow2)"/><text x="592" y="266" text-anchor="middle">4. Result + usage</text>
+<path d="M492 325 H292" stroke="#8aa6c7" stroke-width="1.6" marker-end="url(#arrow2)"/><text x="392" y="316" text-anchor="middle">5. Model output</text>
+<path d="M292 365 H97" stroke="#8aa6c7" stroke-width="1.6" marker-end="url(#arrow2)"/><text x="195" y="356" text-anchor="middle">6. User response</text>
+<path d="M292 140 H895" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow2)"/><text x="590" y="133" text-anchor="middle" fill="#c4b5fd">Trace/span metadata</text>
+<path d="M692 245 H895" stroke="#4ade80" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow2)"/><text x="790" y="238" text-anchor="middle" fill="#86efac">Latency / tokens / status</text>
+</g>
+</svg>
+<div class="diagram-note">A single trace should connect the user task, agent steps, LiteLLM generation, provider calls, and tool spans. Keep high-cardinality identifiers in traces/logs—not Prometheus labels.</div>
+</div>
+
+<h3>2C. Continuous improvement loop</h3>
+<div class="diagram" role="img" aria-label="Closed-loop improvement process from production traffic through evaluation and approved release">
+<svg viewBox="0 0 1000 310" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="arrow3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#8aa6c7"/></marker></defs>
+<text x="500" y="25" text-anchor="middle" class="title">MEASURE → LEARN → TEST → RELEASE</text>
+<g>
+<rect x="20" y="90" width="145" height="85" rx="10" class="box"/><text x="92" y="120" text-anchor="middle" class="title">Production</text><text x="92" y="143" text-anchor="middle" class="label">Real tasks</text>
+<rect x="205" y="90" width="145" height="85" rx="10" class="box-purple"/><text x="277" y="120" text-anchor="middle" class="title">Observe</text><text x="277" y="143" text-anchor="middle" class="label">Traces + feedback</text>
+<rect x="390" y="90" width="145" height="85" rx="10" class="box-blue"/><text x="462" y="120" text-anchor="middle" class="title">Evaluate</text><text x="462" y="143" text-anchor="middle" class="label">Scores + tests</text>
+<rect x="575" y="90" width="145" height="85" rx="10" class="box-amber"/><text x="647" y="120" text-anchor="middle" class="title">Experiment</text><text x="647" y="143" text-anchor="middle" class="label">Prompt/model A/B</text>
+<rect x="760" y="90" width="215" height="85" rx="10" class="box-green"/><text x="867" y="120" text-anchor="middle" class="title">Approve &amp; release</text><text x="867" y="143" text-anchor="middle" class="label">Human gate + rollback</text>
+</g>
+<g class="arrowline"><path d="M165 132 H205"/><path d="M350 132 H390"/><path d="M535 132 H575"/><path d="M720 132 H760"/></g>
+<path d="M867 175 V235 H92 V175" class="arrowline"/>
+<text x="480" y="258" text-anchor="middle" class="label">Next production cycle: compare against baseline and watch for regressions</text>
+<rect x="350" y="275" width="300" height="28" rx="7" fill="#1b2940" stroke="#45617f"/>
+<text x="500" y="294" text-anchor="middle" class="label">Improvement agent: recommend, benchmark, report</text>
+</svg>
+<div class="diagram-note">The improvement agent should begin in recommendation-only mode. Production prompt, routing, and code changes require validation and human approval.</div>
+</div>
+
+<h3>2D. Deployment boundary and data ownership</h3>
+<div class="diagram" role="img" aria-label="Deployment diagram separating gateway and observability workloads from small edge cluster">
+<svg viewBox="0 0 1000 360" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="arrow4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#8aa6c7"/></marker></defs>
+<text x="500" y="25" text-anchor="middle" class="title">SUGGESTED PLACEMENT — KEEP OBSERVABILITY SEPARATE</text>
+<rect x="25" y="55" width="450" height="265" rx="14" fill="#111d30" stroke="#38bdf8" stroke-width="1.5"/>
+<text x="250" y="82" text-anchor="middle" class="title">Workstation / dedicated always-on host</text>
+<text x="250" y="101" text-anchor="middle" class="label">Primary observability and AI workloads</text>
+<rect x="50" y="125" width="185" height="70" rx="9" class="box-purple"/><text x="142" y="153" text-anchor="middle" class="title">Langfuse</text><text x="142" y="175" text-anchor="middle" class="label">Trace/eval storage</text>
+<rect x="255" y="125" width="190" height="70" rx="9" class="box-blue"/><text x="350" y="153" text-anchor="middle" class="title">Prometheus/Grafana</text><text x="350" y="175" text-anchor="middle" class="label">Metrics and dashboards</text>
+<rect x="50" y="215" width="185" height="70" rx="9" class="box-amber"/><text x="142" y="243" text-anchor="middle" class="title">Loki / OTel</text><text x="142" y="265" text-anchor="middle" class="label">Logs and traces</text>
+<rect x="255" y="215" width="190" height="70" rx="9" class="box-green"/><text x="350" y="243" text-anchor="middle" class="title">Evaluation worker</text><text x="350" y="265" text-anchor="middle" class="label">Benchmarks / reports</text>
+
+<rect x="525" y="55" width="450" height="265" rx="14" fill="#111d30" stroke="#a78bfa" stroke-width="1.5"/>
+<text x="750" y="82" text-anchor="middle" class="title">Existing gateway / k3s / edge services</text>
+<text x="750" y="101" text-anchor="middle" class="label">Keep current production workloads stable</text>
+<rect x="550" y="125" width="185" height="70" rx="9" class="box-blue"/><text x="642" y="153" text-anchor="middle" class="title">LiteLLM gateway</text><text x="642" y="175" text-anchor="middle" class="label">Existing deployment</text>
+<rect x="755" y="125" width="190" height="70" rx="9" class="box"/><text x="850" y="153" text-anchor="middle" class="title">Agents / MCP</text><text x="850" y="175" text-anchor="middle" class="label">Application services</text>
+<rect x="550" y="215" width="395" height="70" rx="9" class="box"/><text x="747" y="243" text-anchor="middle" class="title">RTX 3090 / local inference (as needed)</text><text x="747" y="265" text-anchor="middle" class="label">Model execution, not a required monitoring host</text>
+<path d="M642 195 V205 H475 V160 H445" class="arrowline dashed"/>
+<path d="M850 195 V205 H500 V250 H445" class="arrowline dashed"/>
+<text x="500" y="143" text-anchor="middle" class="label">metrics / traces / logs</text>
+</svg>
+<div class="diagram-note">Placement is a logical recommendation, not a requirement to run every service on one machine. Choose an always-on host and SSD-backed persistent storage for self-hosted services. Avoid burdening constrained Pi/TX2 nodes.</div>
+</div>
+</section>
+
+<section>
+<h2 id="section-3">3. Recommended components</h2>
+<table>
+<thead><tr><th>Layer</th><th>Technology</th><th>Responsibility</th><th>Priority</th></tr></thead>
+<tbody>
+<tr><td>LLM tracing / evaluations</td><td><a href="https://langfuse.com/">Langfuse</a></td><td>Prompts, outputs, traces, token/cost metadata, feedback, datasets, evals</td><td><span class="tag">Essential</span></td></tr>
+<tr><td>Model gateway</td><td><a href="https://docs.litellm.ai/">LiteLLM</a></td><td>Provider routing, fallbacks, request metadata, metrics and callbacks</td><td><span class="tag">Existing</span></td></tr>
+<tr><td>Distributed tracing</td><td><a href="https://opentelemetry.io/">OpenTelemetry</a></td><td>Cross-service traces and standardized instrumentation</td><td><span class="tag">Essential</span></td></tr>
+<tr><td>Metrics / dashboards</td><td><a href="https://prometheus.io/">Prometheus</a> + <a href="https://grafana.com/">Grafana</a></td><td>Operational metrics, visualization, alerting</td><td><span class="tag">Essential</span></td></tr>
+<tr><td>Kubernetes monitoring</td><td><a href="https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack">kube-prometheus-stack</a></td><td>Prometheus Operator, ServiceMonitor support, Alertmanager, Grafana</td><td><span class="tag">Recommended</span></td></tr>
+<tr><td>Log aggregation</td><td><a href="https://grafana.com/oss/loki/">Loki</a></td><td>Centralized application and service logs</td><td><span class="tag optional">Phase 2</span></td></tr>
+<tr><td>Prompt/model testing</td><td><a href="https://www.promptfoo.dev/">Promptfoo</a> + <a href="https://deepeval.com/">DeepEval</a></td><td>Comparative benchmarks, regression tests, task-specific evaluations</td><td><span class="tag">Recommended</span></td></tr>
+</tbody>
+</table>
+<p>Langfuse is the recommended starting point because the requirements include tracing, prompt management, datasets, and evaluations—not only telemetry. Evaluate <a href="https://phoenix.arize.com/">Arize Phoenix</a> as an alternative if a more OpenTelemetry-centric tracing workflow is preferred.</p>
+</section>
+
+<section>
+<h2 id="section-4">4. What to measure</h2>
+<table>
+<thead><tr><th>Dimension</th><th>Measurements</th><th>Decision enabled</th></tr></thead>
+<tbody>
+<tr><td>Performance</td><td>P50/P95/P99 latency, time to first token, throughput, concurrency</td><td>Find slow models, tools, and execution stages</td></tr>
+<tr><td>Cost &amp; usage</td><td>Input/output tokens, provider cost, cost per task, cost per successful task</td><td>Reduce waste and choose cost-effective models</td></tr>
+<tr><td>Reliability</td><td>Success rate, timeouts, 429s, retries, fallback frequency, provider availability</td><td>Improve resilience and fallback policies</td></tr>
+<tr><td>Quality</td><td>Correctness, completeness, format compliance, groundedness, user feedback</td><td>Determine whether outputs are actually improving</td></tr>
+<tr><td>Agent efficiency</td><td>Iterations, tool calls, tool latency, context size, human intervention</td><td>Improve orchestration and MCP usage</td></tr>
+<tr><td>Infrastructure</td><td>CPU, RAM, GPU utilization, VRAM, disk, network, queue depth</td><td>Identify capacity bottlenecks</td></tr>
+</tbody>
+</table>
+<div class="callout" style="margin-top:16px"><strong>Primary decision metric: cost per successful task.</strong> The cheapest model is not necessarily the best. Compare cost, quality, latency, and reliability together, segmented by task category.</div>
+</section>
+
+<section>
+<h2 id="section-5">5. Instrumentation requirements</h2>
+<h3>LiteLLM callbacks</h3>
+<p>Configure the Prometheus and Langfuse integrations using the syntax supported by the deployed LiteLLM version. Capture failures as well as successful generations; failed requests are essential diagnostic evidence.</p>
+<pre>litellm_settings:
+  success_callback:
+    - prometheus
+    - langfuse
+
+  failure_callback:
+    - langfuse</pre>
+<p class="small">Treat this as an illustrative configuration, not a drop-in patch. Validate callback names, secrets, and compatibility against the exact installed LiteLLM release. Consider the Langfuse OpenTelemetry integration if it better fits the tracing design.</p>
+
+<h3>Consistent event metadata</h3>
+<pre>{
+  "task_id": "unique-task-id",
+  "trace_id": "distributed-trace-id",
+  "session_id": "application-session-id",
+  "agent": "coding-agent",
+  "task_category": "android_development",
+  "provider": "provider-name",
+  "model": "model-name",
+  "prompt_version": "android-ui-v3",
+  "duration_ms": 0,
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "tool_calls": 0,
+  "retries": 0,
+  "status": "success"
+}</pre>
+<ul>
+<li>Instrument FastAPI/Python agents and each MCP tool.</li>
+<li>Correlate OpenCode session IDs, application task IDs, LiteLLM requests, and Langfuse traces.</li>
+<li>Record model/provider and prompt versions so results remain comparable.</li>
+<li>Capture tool duration, success/failure, timeout, retry count, and payload size.</li>
+<li>Redact secrets and sensitive prompt/response fields; define retention and access policies before collecting real user content.</li>
+</ul>
+</section>
+
+<section>
+<h2 id="section-6">6. Feedback and evaluation loop</h2>
+<div class="flow"><span>Production task</span><b class="arrow">→</b><span>Langfuse trace</span><b class="arrow">→</b><span>User feedback</span><b class="arrow">→</b><span>Evaluation</span><b class="arrow">→</b><span>Dataset</span><b class="arrow">→</b><span>Benchmark</span><b class="arrow">→</b><span>Approved improvement</span></div>
+<div class="grid">
+<div class="card"><h3>Capture feedback</h3><p>Thumbs up/down, task completion, regeneration, manual edits, acceptance, and reverts. Attach feedback to the relevant trace or task ID.</p></div>
+<div class="card"><h3>Evaluate by task type</h3><p>Coding: compile/tests. Research: source quality and factual checks. RAG: retrieval and groundedness. Automation: task completion and tool success.</p></div>
+<div class="card"><h3>Build regression datasets</h3><p>Save representative successful and failed production examples. Replay them against candidate prompts and models before rollout.</p></div>
+</div>
+<p>Use deterministic checks wherever possible. LLM-as-a-judge can help assess subjective dimensions, but should not be the sole quality gate. Human review is appropriate for ambiguous or high-impact results.</p>
+</section>
+
+<section>
+<h2 id="section-7">7. Dashboards and alerts</h2>
+<table>
+<thead><tr><th>Dashboard</th><th>Core panels</th></tr></thead>
+<tbody>
+<tr><td>Application overview</td><td>Requests, task success rate, P95 latency, active sessions, failures</td></tr>
+<tr><td>Model intelligence</td><td>Provider/model latency, quality, cost per successful task, fallback frequency</td></tr>
+<tr><td>Agent performance</td><td>Agent completion, iterations, retries, MCP tool latency and errors</td></tr>
+<tr><td>Cost &amp; efficiency</td><td>Tokens, estimated cost, quota consumption, cache hit rate, token/task</td></tr>
+<tr><td>Quality &amp; regression</td><td>Evaluation scores, test pass rate, prompt-version comparisons, feedback trends</td></tr>
+</tbody>
+</table>
+<p><strong>Initial alert candidates</strong> (tune after collecting a baseline):</p>
+<ul>
+<li>Error rate above 5% for 5 minutes.</li>
+<li>P95 latency more than 30% above its established baseline.</li>
+<li>Repeated provider 429s/timeouts or abnormal fallback frequency.</li>
+<li>Evaluation score or deterministic test pass rate drops below an agreed threshold.</li>
+<li>GPU memory or disk capacity approaches a defined operating limit.</li>
+<li>Provider quota approaches its actual limit.</li>
+</ul>
+</section>
+
+<section>
+<h2 id="section-8">8. Prometheus and quota implementation notes</h2>
+<ul>
+<li>Use <strong>kube-prometheus-stack</strong> if you want ServiceMonitor/PodMonitor resources. The simpler <code>prometheus-community/prometheus</code> chart does not itself provide the Prometheus Operator CRDs.</li>
+<li>Check ServiceMonitor namespace and label selectors; a valid ServiceMonitor can still be undiscovered if selectors do not match.</li>
+<li>Inspect the actual LiteLLM <code>/metrics</code> endpoint for the deployed version before writing queries or dashboards. Do not assume metric names or labels from examples.</li>
+<li>Use exported token counters and Prometheus recording rules for estimated token-based quota consumption instead of repeatedly parsing rotated log files.</li>
+<li>For daily usage, calculate counter increases over the intended UTC day and account for counter resets. Compare estimates with provider-reported usage.</li>
+<li>Cloudflare Neuron calculations are estimates unless reconciled against authoritative account usage. Confirm model-specific rates and pricing rules; do not treat token-derived estimates as exact billing.</li>
+<li>Avoid high-cardinality Prometheus labels such as user IDs, session IDs, trace IDs, or raw prompts. Keep those details in Langfuse/logs.</li>
+</ul>
+</section>
+
+<section>
+<h2 id="section-9">9. Data ownership and storage</h2>
+<table>
+<thead><tr><th>System</th><th>Store here</th></tr></thead>
+<tbody>
+<tr><td>Langfuse</td><td>Traces, prompts, generations, model metadata, feedback, datasets, evaluation results</td></tr>
+<tr><td>Prometheus</td><td>Time-series operational metrics and recording rules</td></tr>
+<tr><td>Loki</td><td>Structured service logs, with trace/task correlation fields</td></tr>
+<tr><td>PostgreSQL</td><td>Application tasks, feedback records, routing decisions, benchmark history and application-owned state</td></tr>
+</tbody>
+</table>
+<p>Do not make the application dependent on querying Langfuse for every business operation. Keep application-owned records in your own database and use Langfuse as the LLM observability/evaluation workspace.</p>
+</section>
+
+<section>
+<h2 id="section-10">10. Rollout plan</h2>
+<div class="card">
+<div class="phase"><div class="week">Phase 1</div><div><h3>LLM visibility</h3><p>Deploy Langfuse; connect LiteLLM success/failure callbacks; validate traces, tokens, latency, model/provider metadata, and prompt versions.</p><span class="tag">Deliverable: every gateway request traceable</span></div></div>
+<div class="phase"><div class="week">Phase 2</div><div><h3>Operational observability</h3><p>Deploy kube-prometheus-stack; scrape verified LiteLLM metrics; add Grafana dashboards and initial alerts. Add OpenTelemetry and Loki for application/MCP traces and logs.</p><span class="tag">Deliverable: performance and reliability visibility</span></div></div>
+<div class="phase"><div class="week">Phase 3</div><div><h3>Quality measurement</h3><p>Add feedback capture, task-specific deterministic tests, evaluation datasets, and a repeatable benchmark runner.</p><span class="tag">Deliverable: measurable output quality</span></div></div>
+<div class="phase"><div class="week">Phase 4</div><div><h3>Controlled optimization</h3><p>Compare model and prompt versions by task category. Generate routing recommendations, run controlled experiments, and require approval before production promotion.</p><span class="tag">Deliverable: evidence-based improvements</span></div></div>
+</div>
+</section>
+
+<section>
+<h2 id="section-11">11. Improvement agent (later phase)</h2>
+<div class="card">
+<p>A dedicated improvement agent can periodically analyze Langfuse evaluations, Prometheus trends, Loki errors, and benchmark history.</p>
+<ol>
+<li>Find recurring failures and performance regressions.</li>
+<li>Identify expensive or slow execution patterns.</li>
+<li>Recommend prompt, model, tool, or orchestration changes.</li>
+<li>Create regression tests from representative failures.</li>
+<li>Benchmark proposed changes against the baseline.</li>
+<li>Prepare a report, issue, or pull request for human review.</li>
+</ol>
+<div class="callout"><strong>Guardrail:</strong> Start in recommendation-only mode. Do not let the agent independently rewrite production prompts, routing, or application code. Require minimum sample sizes, quality gates, confidence checks, and rollback.</div>
+</div>
+</section>
+
+<section>
+<h2 id="section-12">12. Deployment principles for this environment</h2>
+<ul>
+<li>Keep observability deployment separate from the currently working LLM gateway and market-data workloads.</li>
+<li>Do not overload the small Raspberry Pi/TX2 cluster with a heavyweight self-hosted stack. Prefer the RTX 3090 workstation or a separate always-on host, subject to availability and uptime needs.</li>
+<li>For self-hosted Langfuse, account for its supporting services and storage requirements; a hosted deployment is a reasonable way to validate the workflow before operating the full stack yourself.</li>
+<li>Use persistent SSD-backed storage, backups, resource limits, and retention policies.</li>
+<li>Roll out one integration at a time and verify it with test requests before changing production traffic.</li>
+</ul>
+</section>
+
+<section>
+<h2 id="section-13">13. Definition of success</h2>
+<div class="callout"><strong>Every meaningful AI task should be measurable, reproducible, evaluatable, and comparable across models and prompt versions.</strong></div>
+<p>The system should be able to answer, using actual evidence:</p>
+<ul>
+<li>Is task quality improving compared with last week?</li>
+<li>Which model performs best for each task category?</li>
+<li>What is the cost per successful task?</li>
+<li>Where are latency and failures occurring?</li>
+<li>Which prompt, agent, or MCP change caused a regression?</li>
+<li>What improvement should be tested next?</li>
+</ul>
+</section>
+
+<footer>
+<strong>LLM Gateway — Observability &amp; Continuous Improvement Plan</strong><br>
+Architecture recommendation, December 2026. Configuration snippets and thresholds are starting points; verify versions, metric names, selectors, provider quotas, and resource capacity before deployment.
+</footer>
+</div>
+</body>
+</html>

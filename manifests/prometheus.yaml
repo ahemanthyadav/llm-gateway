@@ -1,9 +1,38 @@
-# Prometheus server + service for llm-gateway observability (arch/metrics.py).
-# Scrapes gateway metrics, node exporters, and Redis. Deploy on TX2.
+# Prometheus server + service for llm-gateway observability.
+# Scrapes LiteLLM's built-in /metrics endpoint, node-exporter, and Redis exporter.
+# Pinned to TX2 (never schedules on fragile 1 GB Pis — Rule 6).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: llm
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: llm-prometheus
+  namespace: llm
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: llm-prometheus
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/metrics", "services", "endpoints", "pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: llm-prometheus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: llm-prometheus
+subjects:
+  - kind: ServiceAccount
+    name: llm-prometheus
+    namespace: llm
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -20,7 +49,10 @@ spec:
     metadata:
       labels: {app: llm-prometheus}
     spec:
-      # Runs on any available node with sufficient resources
+      serviceAccountName: llm-prometheus
+      nodeSelector: {kubernetes.io/hostname: ahytx2-desktop}
+      tolerations:
+        - {key: gpu, operator: Equal, value: "true", effect: NoSchedule}
       containers:
         - name: prometheus
           image: prom/prometheus:v2.53.0
@@ -58,7 +90,7 @@ spec:
   ports:
     - {name: http, port: 9090, targetPort: http}
 ---
-# Prometheus configuration — scrapes gateway, node exporters, Redis.
+# Prometheus configuration — scrapes LiteLLM /metrics, node-exporter, and Redis exporter.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -69,8 +101,15 @@ data:
     global:
       scrape_interval: 15s
       evaluation_interval: 15s
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ["alertmanager.llm.svc.cluster.local:9093"]
+    rule_files:
+      - "/etc/prometheus/rules.yml"
     scrape_configs:
       - job_name: "llm-gateway"
+        metrics_path: /metrics
         static_configs:
           - targets: ["llm-gateway.llm.svc.cluster.local:4000"]
       - job_name: "llm-redis"
@@ -82,7 +121,88 @@ data:
         relabel_configs:
           - source_labels: [__meta_kubernetes_node_name]
             target_label: instance
-          - target_label: __address__
-            replacement: ${1}:9100
           - source_labels: [__meta_kubernetes_node_name]
             target_label: kubernetes_node
+          - source_labels: [__meta_kubernetes_node_address_InternalIP]
+            regex: (.+)
+            target_label: __address__
+            replacement: ${1}:9100
+  rules.yml: |
+    groups:
+      - name: llm-gateway-alerts
+        rules:
+          - alert: LLMGatewayDown
+            expr: up{job="llm-gateway"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "LLM gateway is down"
+              description: "The llm-gateway scrape target has been down for more than 1 minute."
+
+          - alert: LLMGatewayHighErrorRate
+            expr: sum(rate(litellm_proxy_total_requests_metric_total{status_code=~"5.."}[5m])) > 0.1
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "LLM gateway high 5xx error rate"
+              description: "LLM gateway is returning 5xx errors at {{ $value }} req/s over the last 5 minutes."
+
+          - alert: LLMGatewayHighLatency
+            expr: histogram_quantile(0.95, sum by (le) (rate(litellm_request_total_latency_metric_bucket[5m]))) > 30
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "LLM gateway high p95 latency"
+              description: "p95 LLM request latency is {{ $value }}s over the last 5 minutes."
+
+          - alert: LLMGatewayFailover
+            expr: sum(increase(litellm_deployment_successful_fallbacks_total[5m])) > 0
+            for: 1m
+            labels:
+              severity: info
+            annotations:
+              summary: "LLM gateway failover detected"
+              description: "LLM gateway failed over {{ $value }} times in the last 5 minutes."
+
+          - alert: LLMGatewayFailedFallback
+            expr: sum(increase(litellm_deployment_failed_fallbacks_total[5m])) > 0
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "LLM gateway fallback failures detected"
+              description: "{{ $value }} fallback attempt(s) failed in the last 5 minutes."
+
+      - name: llm-redis-alerts
+        rules:
+          - alert: LLMRedisDown
+            expr: up{job="llm-redis"} == 0
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "LLM Redis is down"
+              description: "The llm-redis scrape target has been down for more than 1 minute."
+
+      - name: llm-node-alerts
+        rules:
+          - alert: LLMNodeDown
+            expr: up{job="node-exporter"} == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Node {{ $labels.instance }} is down"
+              description: "Node exporter on {{ $labels.instance }} has been down for more than 2 minutes."
+
+          - alert: LLMNodeHighMemory
+            expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.9
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Node {{ $labels.instance }} high memory usage"
+              description: "Memory usage on {{ $labels.instance }} is above 90%."

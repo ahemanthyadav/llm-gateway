@@ -10,8 +10,9 @@ LiteLLM 1.106.0 on TX2 (k3s, `llm` namespace). Routes via capability chains.
 ## Commands
 
 ```bash
-# Validate config
+# Validate config & arch tests
 python3 tests/test_config.py
+python3 -m unittest tests/test_arch.py
 
 # Deploy
 ./ops/deploy.sh
@@ -20,10 +21,10 @@ python3 tests/test_config.py
 ./ops/smoke.sh
 
 # New project key
-./ops/new-project.sh <namespace>
+./ops/new-project.sh <project> <namespace> <caps,comma> <rpm> [budget]
 
 # Rotate keys
-./ops/rotate-keys.sh [--all] [--dry-run]
+./ops/rotate-keys.sh <project> <namespace> [<caps,comma> <rpm> [budget]] [--all] [--dry-run]
 ```
 
 ## Architecture
@@ -33,7 +34,7 @@ python3 tests/test_config.py
 - **Budget**: `arch/rpm_budget.py` (NVIDIA free tier ≤30 RPM), `arch/budget_enforcer.py`
 - **Keys**: `arch/project_key.py` — `sk-` + 48 chars, scoped per namespace
 - **Providers**: 10 (NVIDIA, Gemini, Groq, Cloudflare, GitHub, Cerebras, OpenAI, Anthropic, OpenRouter, Ollama)
-- **DB**: TimescaleDB in `llm` namespace (separate from marketdata)
+- **DB**: `litellm` database (role `litellm`) on TimescaleDB in the `market-data` namespace (separate DB/role from marketdata)
 
 ## Rules
 

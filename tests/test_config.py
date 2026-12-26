@@ -43,9 +43,67 @@ class Config(unittest.TestCase):
     def test_each_capability_has_failover_across_families(self):
         g = groups()
         for cap in CAPABILITIES:
+            # embed uses a single model (ollama/embeddinggemma:300m) to keep a consistent
+            # 768-dim vector space for RAG. Adding models from other families would break
+            # vector compatibility between fallback candidates.
+            if cap == "embed":
+                continue
             fams = {m["model_info"]["gw_family"] for name in chain(cap) for m in g[name]}
             self.assertGreaterEqual(len(chain(cap)), 2, f"{cap}: no fallback")
             self.assertGreaterEqual(len(fams), 2, f"{cap}: all fallbacks in one model family")
+
+    def test_no_self_referential_fallbacks(self):
+        for d in CFG["litellm_settings"]["fallbacks"]:
+            for src, targets in d.items():
+                self.assertNotIn(src, targets, f"{src}: self-referential fallback loop")
+
+    def test_no_hardcoded_ips_in_config(self):
+        raw = (ROOT / "config" / "litellm.yaml").read_text(encoding="utf-8")
+        # Rule 1: no private LAN IPs in tracked files (loopback 127.0.0.1 for selftest is fine)
+        self.assertIsNone(
+            re.search(r"\b(?:10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)\b", raw),
+            "config/litellm.yaml contains a hardcoded private IP (Rule 1)",
+        )
+
+    def test_private_content_not_logged_to_cloud_callbacks(self):
+        """ADR 0003: if cloud tracing callbacks (e.g. langfuse) are enabled globally while `private`
+        is served by the same proxy, message payloads MUST NOT be logged."""
+        ls = CFG["litellm_settings"]
+        cbs = set(ls.get("success_callback", []) or []) | set(ls.get("failure_callback", []) or [])
+        cloud_tracers = cbs - {"prometheus"}
+        if cloud_tracers:
+            self.assertTrue(
+                ls.get("turn_off_message_logging"),
+                f"cloud callbacks {cloud_tracers} enabled without turn_off_message_logging: true (ADR 0003)",
+            )
+
+    def test_prometheus_records_both_success_and_failure(self):
+        ls = CFG["litellm_settings"]
+        self.assertIn("prometheus", ls.get("success_callback", []) or [])
+        self.assertIn("prometheus", ls.get("failure_callback", []) or [])
+
+    def test_env_refs_are_wired_in_gateway_manifest(self):
+        """Every os.environ/VAR referenced in config/litellm.yaml must be wired in manifests/gateway.yaml."""
+        raw = (ROOT / "config" / "litellm.yaml").read_text(encoding="utf-8")
+        # Parse structured YAML values (not comments) for os.environ/VAR references
+        referenced = set()
+
+        def walk(obj):
+            if isinstance(obj, dict):
+                for v in obj.values():
+                    walk(v)
+            elif isinstance(obj, list):
+                for v in obj:
+                    walk(v)
+            elif isinstance(obj, str) and obj.startswith("os.environ/"):
+                referenced.add(obj.split("/", 1)[1])
+
+        walk(CFG)
+        docs = list(yaml.safe_load_all((ROOT / "manifests" / "gateway.yaml").read_text(encoding="utf-8")))
+        dep = next(d for d in docs if d and d.get("kind") == "Deployment")
+        wired = {e["name"] for e in dep["spec"]["template"]["spec"]["containers"][0]["env"]}
+        missing = referenced - wired
+        self.assertEqual(missing, set(), f"env vars referenced in litellm.yaml missing from gateway.yaml: {missing}")
 
     def test_secrets_are_env_references_only(self):
         for m in CFG["model_list"]:
@@ -89,7 +147,7 @@ class Config(unittest.TestCase):
         """ADR 0004: proactive rpm routing; a 429 or timeout moves down the chain instead of hammering one provider."""
         rs = CFG["router_settings"]
         self.assertEqual(rs["routing_strategy"], "usage-based-routing-v2")
-        self.assertLessEqual(rs["retry_policy"]["RateLimitErrorRetries"], 1)
+        self.assertEqual(rs["retry_policy"]["RateLimitErrorRetries"], 0)
         self.assertEqual(rs["retry_policy"]["TimeoutErrorRetries"], 0)
         self.assertLessEqual(rs["cooldown_time"], 120)
         for m in CFG["model_list"]:
