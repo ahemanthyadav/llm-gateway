@@ -75,26 +75,19 @@ model_list:
     litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240, max_retries: 0, allowed_openai_params: [max_retries]}
     model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
 
-  # --- embed (multi-provider: GitHub, OpenRouter, Ollama local) -----
-  # 2026-12-20: NVIDIA embed models (nemotron-3.5-embed-1b, -8b) are DEGRADED. Google text-embedding-004/005
-  # return 404 for this account. Replaced with GitHub (probe-confirmed OK) and OpenRouter cohere
-  # embedding as fallbacks. Ollama local remains last resort.
-  # Set real keys via ops/set-provider-key.sh, then re-probe:
-  #   ops/probe-models.sh --provider github --models text-embedding-3-small,text-embedding-3-large
-  #   ops/probe-models.sh --provider openrouter --models cohere/embed-english-v3.0
+  # --- embed (Cloudflare Workers AI OpenAI-compatible /ai/v1/embeddings) -----
+  # 2026-12-25: Switched from workstation Ollama embeddinggemma:300m (768-dim, local GPU dependency)
+  # to Cloudflare Workers AI @cf/baai/bge-m3 (1024-dim, 3000 RPM free tier, edge serverless, multilingual).
+  # Note: Cloudflare's /ai/run endpoint expects {'text': [...]}, but its OpenAI-compatible /ai/v1/embeddings
+  # endpoint (CLOUDFLARE_WORKERS_AI_OPENAI_BASE_URL) accepts standard {'input': [...]} natively (probed
+  # 2026-12-25: HTTP 200, 48-headline batch in 0.48 s, dim=1024).
+  # NVIDIA embed models are 404/DEGRADED; Google Gemini embed is 402/404; GitHub embed retired.
   # Vectors from different models are NOT comparable — callers must pin one model (disable_fallbacks
   # + the x-litellm-model-name header, as marketdata does) and re-embed after a change.
-  # max_retries is not honoured on the embedding path (LiteLLM 1.106: `max_retries or 2`).
-  # NOTE: GitHub text-embedding-3-small/large RETIRED July 30, 2026 — REMOVED.
-  #       OpenRouter cohere/embed-english-v3.0 NOT free unlimited — REMOVED.
-  #       Cloudflare embedding models expect {'text': [...]} but LiteLLM sends {'input': [...]}
-  #       — NOT in embed chain until body transformation is supported.
-  #       Ollama embeddinggemma-300m is the SOLE embedding provider — consistent 768-dim
-  #       vector space for RAG. Ollama runs locally on the RTX 3090 workstation (OLLAMA_BASE_URL).
-  - model_name: embed         # Ollama embeddinggemma:300m, 768-dim, SOLE embedding provider.
-    litellm_params: {model: "ollama/embeddinggemma:300m", api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 60,
-                     max_parallel_requests: 2}
-    model_info: {gw_family: gemma-embed, gw_provider: ollama, gw_cost: free, gw_local: true, mode: embedding}
+  - model_name: embed         # Cloudflare @cf/baai/bge-m3, 1024-dim, SOLE embedding provider (3000 RPM free tier).
+    litellm_params: {model: "openai/@cf/baai/bge-m3", api_base: os.environ/CLOUDFLARE_WORKERS_AI_OPENAI_BASE_URL,
+                     api_key: os.environ/CLOUDFLARE_API_KEY, rpm: 300, timeout: 60}
+    model_info: {gw_family: bge, gw_provider: cloudflare, gw_cost: free, mode: embedding}
 
   # --- auto (ADR 0005) — task-based routing for callers that don't know the task type (chat UIs, coding agents).
   # LiteLLM's rule-based complexity_router scores each request locally (<1 ms, no API call) and forwards it to a

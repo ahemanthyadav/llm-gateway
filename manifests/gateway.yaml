@@ -43,6 +43,7 @@ spec:
             - {name: GROQ_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: groq-api-key, optional: true}}}
             - {name: CLOUDFLARE_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: cloudflare-api-key, optional: true}}}
             - {name: CLOUDFLARE_WORKERS_AI_BASE_URL, valueFrom: {secretKeyRef: {name: llm-gateway, key: cloudflare-workers-ai-base-url, optional: true}}}
+            - {name: CLOUDFLARE_WORKERS_AI_OPENAI_BASE_URL, valueFrom: {secretKeyRef: {name: llm-gateway, key: cloudflare-workers-ai-openai-base-url, optional: true}}}
             - {name: GITHUB_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: github-api-key, optional: true}}}
             - {name: CEREBRAS_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: cerebras-api-key, optional: true}}}
             - {name: OPENROUTER_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: openrouter-api-key, optional: true}}}
