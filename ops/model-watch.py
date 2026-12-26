@@ -10,8 +10,8 @@ off; `private` fails closed by design), router/selftest groups, and the parked n
 chain. On any FAIL, EMPTY reply, or SLOW > SLOW_S it sends one Telegram message to the owner; all-OK sends nothing.
 
 Runs as CronJob llm/model-watch (manifests/model-watch.yaml; install with ops/model-watch.sh install).
-Env: GATEWAY_URL, LITELLM_MASTER_KEY, CONFIG (path to litellm.yaml), TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
-     (Telegram vars optional: without them it only prints). Exit 1 if anything failed.
+Env: GATEWAY_URL, LITELLM_MASTER_KEY, CONFIG (path to litellm.yaml), SLOW_S (default 30), REASONING_SLOW_S (default 60),
+     TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (Telegram vars optional: without them it only prints). Exit 1 if anything failed.
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -21,6 +21,7 @@ GATEWAY = os.environ.get("GATEWAY_URL", "http://llm-gateway.llm.svc.cluster.loca
 MASTER = os.environ["LITELLM_MASTER_KEY"]
 CFG = yaml.safe_load(open(os.environ.get("CONFIG", "/app/config/litellm.yaml")))
 SLOW_S = float(os.environ.get("SLOW_S", "30"))
+REASONING_SLOW_S = float(os.environ.get("REASONING_SLOW_S", "60"))
 PUBLIC = {"fast-json", "general", "reasoning", "long-context", "embed"}
 
 
@@ -81,14 +82,15 @@ def main():
     problems = []
     for group, (model, embed) in sorted(active_groups().items()):
         status, err, secs = call(group, embed)
+        slow_s = REASONING_SLOW_S if (group == "reasoning" or group.startswith("reasoning.")) else SLOW_S
         if status == -1:
             line = f"EMPTY {group} ({model}) {err}"
             problems.append(line)
         elif status != 200:
             line = f"FAIL {group} ({model}) HTTP {status} {err}"
             problems.append(line)
-        elif secs > SLOW_S:
-            line = f"SLOW {group} ({model}) {secs:.0f}s"
+        elif secs > slow_s:
+            line = f"SLOW {group} ({model}) {secs:.0f}s (>{slow_s:.0f}s)"
             problems.append(line)
         else:
             line = f"OK   {group} ({model}) {secs:.1f}s"

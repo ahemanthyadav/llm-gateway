@@ -30,6 +30,8 @@ spec:
               env:
                 - {name: GATEWAY_URL, value: "http://llm-gateway.llm.svc.cluster.local:4000"}
                 - {name: CONFIG, value: /app/config/litellm.yaml}
+                - {name: SLOW_S, value: "30"}
+                - {name: REASONING_SLOW_S, value: "60"}
                 - {name: LITELLM_MASTER_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: master-key}}}
                 - {name: TELEGRAM_BOT_TOKEN, valueFrom: {secretKeyRef: {name: llm-gateway-alerts, key: bot-token, optional: true}}}
                 - {name: TELEGRAM_CHAT_ID, valueFrom: {secretKeyRef: {name: llm-gateway-alerts, key: chat-id, optional: true}}}
