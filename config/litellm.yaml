@@ -160,15 +160,12 @@ model_list:
   # - model_name: cloudflare-bge-small-en    # embedding, 384-dim, 0.5s probe, 3000 RPM
   # - model_name: cloudflare-bge-base-en     # embedding, 768-dim, 0.5s probe, 3000 RPM
 
-  # Google Gemini — free tier (probed 2026-12-20 from workstation, working models)
-  # Google AI free tier limits (Dec 2026):
-  #   gemma-4-31b-it / gemma-4-26b-a4b-it: 30 RPM, 14,400 RPD — best overall workhorse
-  #   gemini-3.5-flash-lite / gemini-3.1-flash-lite: 15 RPM, 500 RPD — fast lightweight
-  #   gemini-3.8-flash: 5 RPM, 20 RPD — last resort only
-  #   gemini-4-hydrogen: 30 RPM, 14,400 RPD — production general purpose
-  #   gemini-3-flash-preview: working but not in official free-tier table
-  # NOTE: gemini-4-hydrogen, gemma-4-* returned "high demand" errors when probed —
-  #       retry later; they may become available as capacity opens up.
+  # Google Gemini — free tier (probed 2026-12-26 live with free-tier key)
+  #   gemini-3.5-flash-lite: 0.7 s direct / 2.3 s gateway (15 RPM, 500 RPD) — active in fast-json, long-context
+  #   gemini-3-flash-preview: 1.0 s direct / 1.4 s gateway (10 RPM) — active in general, reasoning
+  #   gemini-3.1-flash-lite: 3.2 s direct, intermittent timeout via gateway — parked
+  #   gemini-3.8-flash: timed out at 45s/60s on 2026-12-26 — parked (was in general, reasoning)
+  #   gemini-4-carbon / gemini-4-neon: 429 quota=0 on free tier (paid-only); gemini-2.5-* / gemini-4-argon: 404
   - model_name: google-gemini-3.8-flash
     litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 5, timeout: 60}
     model_info: {gw_family: gemini, gw_provider: google, gw_cost: free}
@@ -182,16 +179,11 @@ model_list:
     litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 15, timeout: 60}
     model_info: {gw_family: gemini, gw_provider: google, gw_cost: free}
 
-  # OpenRouter — model aggregator, one key for many models
+  # OpenRouter — model aggregator, one key for many models (parked, paid)
+  # 2026-12-26: removed retired 404 models mistralai/mistral-7b-instruct and anthropic/claude-3-haiku.
   - model_name: openrouter-llama-8b
     litellm_params: {model: openrouter/meta-llama/llama-3.1-8b-instruct, api_key: os.environ/OPENROUTER_API_KEY, rpm: 1000, timeout: 60}
     model_info: {gw_family: llama, gw_provider: openrouter, gw_cost: paid}
-  - model_name: openrouter-mistral-7b
-    litellm_params: {model: openrouter/mistralai/mistral-7b-instruct, api_key: os.environ/OPENROUTER_API_KEY, rpm: 1000, timeout: 60}
-    model_info: {gw_family: mistral, gw_provider: openrouter, gw_cost: paid}
-  - model_name: openrouter-claude-haiku
-    litellm_params: {model: openrouter/anthropic/claude-3-haiku, api_key: os.environ/OPENROUTER_API_KEY, rpm: 1000, timeout: 60}
-    model_info: {gw_family: claude, gw_provider: openrouter, gw_cost: paid}
 
   # --- Workstation GPU (ADR 0003) — the RTX 3090's Ollama. OLLAMA_BASE_URL lives in Secret llm-gateway (field
   # ollama-base-url), never an address in this file. One GPU: max_parallel_requests stops a burst queueing onto it.
@@ -235,10 +227,10 @@ litellm_settings:
   fallbacks:
     # fast-json: primary nemotron-3.5-lightning → cloudflare-gpt-oss-20b → laguna-xs → nemotron-nano → groq-gpt-oss-20b → google-gemini-3.5-flash-lite
     - fast-json: [cloudflare-gpt-oss-20b, fast-json.2, fast-json.3, groq-gpt-oss-20b, google-gemini-3.5-flash-lite]
-    # general: primary nemotron-super-vl → cloudflare-llama-3.1-8b → laguna-xs → fast-json → groq-gpt-oss-120b → google-gemini-3.8-flash → local GPU (ADR 0003)
-    - general: [cloudflare-llama-3.1-8b, general.2, fast-json, groq-gpt-oss-120b, google-gemini-3.8-flash, local-backup]
-    # reasoning: primary qwen4-35b-a3b → cloudflare-gpt-oss-120b → laguna-xs → general → google-gemini-3.8-flash → local GPU (ADR 0003)
-    - reasoning: [cloudflare-gpt-oss-120b, reasoning.2, general, google-gemini-3.8-flash, local-backup]
+    # general: primary nemotron-super-vl → cloudflare-llama-3.1-8b → laguna-xs → fast-json → groq-gpt-oss-120b → google-gemini-3-flash-preview → local GPU (ADR 0003)
+    - general: [cloudflare-llama-3.1-8b, general.2, fast-json, groq-gpt-oss-120b, google-gemini-3-flash-preview, local-backup]
+    # reasoning: primary qwen4-35b-a3b → cloudflare-gpt-oss-120b → laguna-xs → general → google-gemini-3-flash-preview → local GPU (ADR 0003)
+    - reasoning: [cloudflare-gpt-oss-120b, reasoning.2, general, google-gemini-3-flash-preview, local-backup]
     - private: [private.2]                                 # local only — NEVER a cloud fallback (ADR 0003)
     # long-context: primary nemotron-super-vl → laguna-xs → google-gemini-3.5-flash-lite (1M context window)
     - long-context: [long-context.2, google-gemini-3.5-flash-lite]

@@ -35,35 +35,35 @@ Items marked **[no deps]** can be done immediately; items with dependencies must
 
 ---
 
-**Complete:** All 6 arch modules, test_config.py (8/8), ops/deploy.sh, ops/smoke.sh, AGENTS.md, gateway deployed SMOKE-OK on TX2.
+**Complete:** All 6 arch modules, test_config.py (18/18), test_arch.py (10/10), ops/deploy.sh, ops/smoke.sh, AGENTS.md, gateway deployed SMOKE-OK on TX2.
 
-**Infrastructure items still needing manual k8s changes:**
-- Redis deployment (for Tier 1 #2 to be active at runtime)
-- Prometheus server + service — ✅ deployed (`llm-prometheus`, ns `llm`) and scraping `llm-gateway:4000/metrics` (target UP). Gateway exposes LiteLLM's built-in `/metrics` via `litellm_settings.success_callback: ["prometheus"]` + `require_auth_for_metrics_endpoint: false`.
-- TimescaleDB backup schedule (cronjob for Tier 2 #11)
+**Infrastructure status (k8s namespace `llm`):**
+- Redis deployment — ✅ deployed (`llm-redis`, ns `llm`, 1/1 Running, `manifests/redis.yaml`)
+- Prometheus server + service — ✅ deployed (`llm-prometheus`, ns `llm`, persistent TX2 SSD storage, `manifests/prometheus.yaml`) and scraping `llm-gateway:4000/metrics` (target UP). Gateway exposes LiteLLM's built-in `/metrics` via `litellm_settings.success_callback: ["prometheus"]` + `require_auth_for_metrics_endpoint: false`.
+- TimescaleDB backup CronJob — ✅ deployed (`cronjob/litellm-timescaledb-backup`, ns `llm`, 02:00 IST daily to `/mnt/tx2-ssd/backups` with 30-day retention, `manifests/timescaledb-backup.yaml`; verified `Complete`)
 
 ---
 
 ## 2026-11-12 — free-first routing, `private`, `auto` (ADRs 0003–0005)
 
-Config + tests + ADRs are written (12/12 tests; full config loads in the deployed LiteLLM 1.106.0). **Not deployed.**
-Owner steps and exact commands: `~/Documents/passion_projects/ai/AI-PENDING-WORK.md`.
+Config + tests + ADRs are deployed and verified (18/18 `test_config.py`, 10/10 `test_arch.py`).
+Owner steps and cross-project status: `~/Documents/passion_projects/ai/AI-PENDING-WORK.md`.
 
 | # | Task | Status | Deps |
 |---|------|--------|------|
-| 16 | Deploy ADR 0003–0005 config (`ops/deploy.sh`), live smoke | ✅ 2026-11-12 SMOKE-OK + `--live`; `private` fails closed until Ollama listens on the LAN | — |
+| 16 | Deploy ADR 0003–0005 config (`ops/deploy.sh`), live smoke | ✅ 2026-11-12 SMOKE-OK + `--live`; 2026-12-26 A2 applied (Ollama on `*:11434`) — `private`, `private.2`, `local-backup` all verified OK via gateway | — |
 | 17 | Failover drill: dead endpoint → next model; group at rpm → skipped | ✅ 2026-11-12 DRILL-OK offline **and live**. Found and fixed: `RateLimitErrorRetries: 1` disabled the rpm skip in production (ADR 0004 update) | — |
-| 18 | Project keys: market-analyst (general,reasoning 6/min), opencode (auto,… 10/min) | ⏳ owner runs `new-project.sh` | — |
-| 19 | OpenRouter + Groq keys → `probe-models.sh` → provider pools ahead of `local-backup`; replace stale 2024 Groq/Gemini/OpenRouter entries | ⏳ blocked | owner keys |
-| 20 | Evaluate Arch-Router-1.5B (Ollama) as `auto` classifier | ⏳ blocked | Ollama on LAN (A2) |
+| 18 | Project keys: market-analyst (general,reasoning 6/min), opencode (auto,… 10/min) | ✅ 2026-12-26 created `market-data/llm-gateway-key-analyst` and `market-data/llm-gateway-key-opencode` via `ops/new-project.sh` | — |
+| 19 | Non-NVIDIA provider keys → `probe-models.sh` → provider pools ahead of `local-backup`; replace stale Groq/Gemini/OpenRouter entries | ✅ 2026-12-26 Cloudflare, Groq, Google free-tier, and OpenRouter keys set; active chains use Cloudflare + Groq + Google free-tier (`gemini-3.5-flash-lite`, `gemini-3-flash-preview`) ahead of `local-backup`; retired 404 OpenRouter entries removed | — |
+| 20 | Evaluate Arch-Router-1.5B (Ollama) as `auto` classifier | ⏳ optional (Ollama now reachable on LAN after A2) | — |
 | 21 | Presidio PII-masking guardrail on cloud capabilities | 📝 ADR 0006 **proposed**: arm64 images exist, orin1 fits; needs owner go-ahead (node + marketdata factcheck risk) | owner decision |
 | 22 | Bake-off of the replacement models (cloud + local) on marketdata facts | ✅ ADR 0002 "Bake-off 2026-11-12": `general` primary mistral-large-4 was 0/10 (always reasons → empty) → nemotron-super-vl thinking-off 10/10 + laguna 10/10; long-context reordered; qwen `think: false` (3/10 → 4/4) | — |
-| 23 | Commit the 7 pre-existing uncommitted files (arch/, ops/) after owner review | ⏳ | owner review |
+| 23 | Commit the 7 pre-existing uncommitted files (arch/, ops/) after owner review | ✅ committed on `main` | — |
 | 24 | `probe-models.sh` sent the provider key to the gateway (401) | ✅ fixed: probes the provider directly from the pod | — |
-| 25 | Retirement watch: daily per-group check with fallbacks off + Telegram alert | ✅ CronJob `llm/model-watch` installed (06:30 IST); **Telegram Secret `llm/llm-gateway-alerts` still to create** (owner, see docs/operations.md) | owner Secret |
-| 26 | `private.2` → official `gemma4:e4b-it-q8_0` | ✅ deployed (bake-off 10/10, 8 s) | — |
+| 25 | Retirement watch: daily per-group check with fallbacks off + Telegram alert | ✅ CronJob `llm/model-watch` installed (06:30 IST) and Secret `llm/llm-gateway-alerts` present; `MODEL-WATCH-OK` (17/17 active cloud models) | — |
+| 26 | `private.2` → official `gemma4:e4b-it-q8_0` | ✅ deployed (bake-off 10/10, 8 s; verified 4.0 s via gateway 2026-12-26) | — |
 | 27 | Slow NVIDIA responses take ~3× `timeout` before failing (181 s at 60) | ✅ 2026-11-26 cause found and fixed for chat: `nvidia_nim` drops `max_retries`, so the OpenAI client made 3 attempts. `max_retries: 0` + `allowed_openai_params: [max_retries]` per deployment (test-enforced; live: 8.2 s at timeout 8, was ~27 s). **Embeddings still 3×** (LiteLLM `max_retries or 2`), ADR 0004 update | — |
-| 28 | Drop or replace `fast-json.3` gpt-oss-20b (median 147 s, timeouts) | ✅ 2026-11-26 retired by NVIDIA (410) → `nemotron-3.5-bolt-e4b` (0.3–0.7 s). Same family as the primary; a third family comes with the provider pools (#19) | — |
+| 28 | Drop or replace `fast-json.3` gpt-oss-20b (median 147 s, timeouts) | ✅ 2026-11-26 retired by NVIDIA (410) → `nemotron-3.5-bolt-e4b` (0.3–0.7 s); later updated 2026-12-23 to `nemotron-3-nano-omni-30b-a3b-reasoning` | — |
 | 29 | marketdata `manifests/llm/bakeoff.py` counts an empty reply as a first-try pass | ✅ 2026-11-26 fixed + test in the marketdata working tree (17/17), **uncommitted** there | owner commit |
-| 30 | `embed` down: both NVIDIA embedding models retired (410 Gone), unnoticed because the watch has no Telegram Secret (#25) | ✅ 2026-11-26 `embed` → `nemotron-3.5-embed-1b` (2048-dim), `embed.2` → `nemotron-3.5-embed-8b` (4096-dim), `embed.3` → local `embeddinggemma:300m` (needs A2). Deployed `fe4a4f8f`, SMOKE-OK `--live`, MODEL-WATCH-OK | — |
-| 31 | marketdata: `headline_embeddings` rows carry the retired model name, so semantic search only sees headlines embedded from now on | ⏳ marketdata decision: re-embed old headlines with the new model (rpm 2) or let them age out | owner |
+| 30 | `embed` down: both NVIDIA embedding models retired (410 Gone) | ✅ 2026-11-26 fixed on NVIDIA; 2026-12-25 migrated to Cloudflare Workers AI `@cf/baai/bge-m3` (1024-dim, 3000 RPM free tier, OpenAI-compat endpoint) | — |
+| 31 | marketdata: `headline_embeddings` rows carry the retired model name, so semantic search only sees headlines embedded from now on | ⏳ marketdata decision: re-embed old headlines with the new model or let them age out | owner |
