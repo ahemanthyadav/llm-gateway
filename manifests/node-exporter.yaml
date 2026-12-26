@@ -1,0 +1,51 @@
+# Node Exporter DaemonSet — host-level metrics on all k3s nodes.
+# Uses hostNetwork + hostPID so Prometheus scrapes <node-ip>:9100 directly.
+# Tolerates tainted nodes (including TX2 gpu=true:NoSchedule).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: llm-node-exporter
+  namespace: llm
+  labels:
+    app: llm-node-exporter
+spec:
+  selector:
+    matchLabels: {app: llm-node-exporter}
+  template:
+    metadata:
+      labels: {app: llm-node-exporter}
+    spec:
+      hostNetwork: true
+      hostPID: true
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: node-exporter
+          image: quay.io/prometheus/node-exporter:v1.8.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {containerPort: 9100, hostPort: 9100, name: metrics}
+          args:
+            - "--path.procfs=/host/proc"
+            - "--path.sysfs=/host/sys"
+            - "--path.rootfs=/host/root"
+            - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+          volumeMounts:
+            - {name: host-proc, mountPath: /host/proc, readOnly: true}
+            - {name: host-sys, mountPath: /host/sys, readOnly: true}
+            - {name: host-root, mountPath: /host/root, mountPropagation: HostToContainer, readOnly: true}
+          resources:
+            requests: {memory: 64Mi, cpu: 50m}
+            limits: {memory: 128Mi, cpu: "200m"}
+      volumes:
+        - name: host-proc
+          hostPath: {path: /proc}
+        - name: host-sys
+          hostPath: {path: /sys}
+        - name: host-root
+          hostPath: {path: /}

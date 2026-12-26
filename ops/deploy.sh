@@ -32,10 +32,12 @@ if [ -n "$PROMOTE_SHA" ]; then
   exit 0
 fi
 
-# ── Common: validate config ───────────────────────────────────
-echo "=== Validating config ==="
-python3 tests/test_config.py >/dev/null 2>&1 || { echo "config tests fail — fix before deploying" >&2; exit 1; }
+# ── Common: validate config and arch tests ────────────────────
+echo "=== Validating config and architecture tests ==="
+python3 tests/test_config.py || { echo "config tests fail — fix before deploying" >&2; exit 1; }
 echo "  ✓ test_config.py PASSED"
+python3 -m unittest tests/test_arch.py || { echo "arch tests fail — fix before deploying" >&2; exit 1; }
+echo "  ✓ test_arch.py PASSED"
 
 # ── Common: validate capability routing ───────────────────────
 echo "=== Validating capability routing ==="

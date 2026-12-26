@@ -17,9 +17,11 @@ fi
 
 OLD_KEY=$(kubectl -n "$TARGET_NS" get secret "$SECRET" -o jsonpath='{.data.api-key}' 2>/dev/null | base64 -d || true)
 if [ -n "$OLD_KEY" ]; then
-  kubectl -n llm exec -i deploy/llm-gateway -- python3 - "$OLD_KEY" <<'PYEOF' >/dev/null 2>&1 || true
+  printf '%s' "$OLD_KEY" | kubectl -n llm exec -i deploy/llm-gateway -- python3 -c '
 import json, os, sys, urllib.request
-old_key = sys.argv[1]
+old_key = sys.stdin.read().strip()
+if not old_key:
+    sys.exit(0)
 req = urllib.request.Request(
     "http://127.0.0.1:4000/key/delete",
     data=json.dumps({"keys": [old_key]}).encode(),
@@ -29,7 +31,7 @@ req = urllib.request.Request(
     },
 )
 urllib.request.urlopen(req, timeout=15).read()
-PYEOF
+' >/dev/null 2>&1 || true
   unset OLD_KEY
 fi
 

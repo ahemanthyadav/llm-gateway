@@ -131,13 +131,11 @@ class KeyScoper:
                 )
 
     def expanded_models(self) -> List[str]:
-        """Return ordered list of capabilities plus all fallback deployment names in their chains."""
+        """Return ordered list of capabilities plus all transitively reachable fallback/router deployments."""
         expanded: List[str] = []
         seen: Set[str] = set()
         for cap in self.key_config.capabilities:
-            chain = self.router.get_chain(cap)
-            names = [m.model_name for m in chain.chain()] if chain else [cap]
-            for name in names:
+            for name in self.router.expand_capability(cap):
                 if name not in seen:
                     seen.add(name)
                     expanded.append(name)

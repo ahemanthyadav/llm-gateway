@@ -146,8 +146,9 @@ class GatewayClient:
 
     def health(self) -> bool:
         """Check gateway health. Returns True if reachable."""
+        root_url = self.base_url[:-3] if self.base_url.endswith("/v1") else self.base_url
         try:
-            resp = self.session.get(f"{self.base_url}/health/liveliness", timeout=5)
+            resp = self.session.get(f"{root_url}/health/liveliness", timeout=5)
             return resp.status_code == 200
         except Exception:
             return False

@@ -1,0 +1,71 @@
+# TimescaleDB backup CronJob — daily backup of the `litellm` database.
+# Runs on TX2 using `postgres:15-alpine`'s built-in `pg_dump` directly against
+# TimescaleDB using `DATABASE_URL` from Secret `llm/llm-gateway` (no kubectl, no cross-ns RBAC).
+# Backs up to /mnt/tx2-ssd/backups with 30-day retention.
+# Deploy with: kubectl apply -f manifests/timescaledb-backup.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: litellm-timescaledb-backup
+  namespace: llm
+  labels:
+    app: litellm-backup
+spec:
+  schedule: "0 2 * * *"              # 02:00 daily, before marketdata's pg-backup window
+  timeZone: Asia/Kolkata
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/hostname: ahytx2-desktop}
+          tolerations:
+            - {key: gpu, operator: Equal, value: "true", effect: NoSchedule}
+          containers:
+            - name: backup
+              image: postgres:16-alpine
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: llm-gateway
+                      key: database-url
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  OUTPUT_DIR="/mnt/tx2-ssd/backups"
+                  RETENTION_DAYS=30
+                  mkdir -p "$OUTPUT_DIR"
+                  TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+                  BACKUP_FILE="${OUTPUT_DIR}/litellm-${TIMESTAMP}.sql.gz"
+                  TMP_FILE="${BACKUP_FILE}.tmp"
+                  trap 'rm -f "$TMP_FILE"' EXIT
+                  # pg_dump -Fp -Z 6 writes gzipped SQL directly (no pipeline, BusyBox sh safe)
+                  pg_dump -d "$DATABASE_URL" -Fp -Z 6 -f "$TMP_FILE"
+                  mv "$TMP_FILE" "$BACKUP_FILE"
+                  trap - EXIT
+                  echo "Backup complete: $BACKUP_FILE"
+                  find "$OUTPUT_DIR" -name "litellm-*.sql.gz" -mtime +"$RETENTION_DAYS" -delete -print 2>/dev/null || true
+                  echo "Backup retention: $RETENTION_DAYS days"
+              volumeMounts:
+                - {name: backup-dir, mountPath: /mnt/tx2-ssd/backups}
+              resources:
+                requests: {memory: 128Mi, cpu: 100m}
+                limits: {memory: 256Mi, cpu: "500m"}
+          volumes:
+            - name: backup-dir
+              hostPath:
+                path: /mnt/tx2-ssd/backups
+                type: DirectoryOrCreate

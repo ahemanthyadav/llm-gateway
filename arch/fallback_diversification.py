@@ -9,8 +9,6 @@ This module validates and enforces that diversification constraint, and
 provides a "diversify" utility if the config ever violates it.
 """
 
-from __future__ import annotations
-
 import json
 from typing import Dict, List, Optional, Set
 
@@ -30,15 +28,22 @@ def validate_cross_family_diversification(
     If a chain has only one family, it's recorded in the dict; the caller
     can check for capabilities where len(families) <= 1.
 
-    Does NOT raise ValueError internally — returns the data for the caller
-    to act upon.
+    NOTE: `embed` is excluded from this check because embedding models must
+    produce identical vector dimensions for RAG compatibility. Using multiple
+    embedding models from different families would break vector similarity
+    search between fallback candidates. Ollama embeddinggemma-300m (768-dim)
+    is the sole embedding provider by design.
     """
     violations: Dict[str, List[str]] = {}
 
     for cap in router.all_capabilities():
+        if cap == "embed":
+            continue  # Single-family by design — consistent vector dimensions
         chain = router.get_chain(cap)
         if chain is None:
             continue
+        if chain.primary.model_info.get("gw_cost") == "router":
+            continue  # Router capability (e.g. `auto`) delegates to target capabilities checked separately
 
         families: Set[str] = set()
         # Primary
@@ -126,7 +131,7 @@ def validate_fallback_targets_exist(router: CapabilityRouter) -> List[str]:
     in the model_list. Returns list of errors found."""
     errors: List[str] = []
 
-    model_by_name: dict[str, object] = {}
+    model_by_name: Dict[str, object] = {}
     for m in router._config.get("model_list", []):
         model_by_name[m["model_name"]] = m
 

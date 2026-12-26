@@ -1,0 +1,88 @@
+<h1 id="llm-gateway-open-source-comparison-adoption-plan">llm-gateway — Open-Source Comparison &amp; Adoption Plan</h1>
+<p><strong>Project</strong>: llm-gateway (LiteLLM 1.106.0 on TX2, k3s <code>llm</code> namespace)</p>
+<hr />
+<h2 id="adopt-now">✅ ADOPT NOW</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Why</th>
+<th>Integration Point</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OpenBB SDK</strong></td>
+<td>Data source for market data enrichment</td>
+<td>Add as provider in LiteLLM for market data capabilities</td>
+</tr>
+<tr>
+<td><strong>OpenBB Provider Abstraction</strong></td>
+<td>Pattern for normalizing multi-provider data</td>
+<td>Already similar pattern in <code>config/litellm.yaml</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="skip">❌ SKIP</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FinRobot</strong></td>
+<td>Replaces LiteLLM router; SourceForge risk</td>
+</tr>
+<tr>
+<td><strong>FinGPT</strong></td>
+<td>Model-centric; real-time feeds = write risk</td>
+</tr>
+<tr>
+<td><strong>Kronos</strong></td>
+<td>Wrong layer (price prediction)</td>
+</tr>
+<tr>
+<td><strong>FinRobot/FinGPT (core)</strong></td>
+<td>SourceForge risk; replaces LiteLLM</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="integration-roadmap">🎯 Integration Roadmap</h2>
+<table>
+<thead>
+<tr>
+<th>Week</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td><code>pipx install openbb</code> on admin workstation → configure TimescaleDB</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td>Add <code>/openbb</code> command to Telegram bot via <code>stocks.py</code> (marketdata)</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td>Add OpenBB as a provider in LiteLLM for market data capabilities</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="current-status">🎯 Current Status</h2>
+<ul>
+<li>Test config: 12/12 tests passing</li>
+<li>10 providers configured: NVIDIA, Gemini, Groq, Cloudflare, GitHub, Cerebras, OpenAI, Anthropic, OpenRouter, Ollama</li>
+<li>NVIDIA free tier: RPM sum ≤ 30</li>
+<li>DB: TimescaleDB in <code>llm</code> namespace (separate from marketdata)</li>
+<li>Remaining items tracked in <code>TASKS.md</code> (12 items)</li>
+</ul>
+<hr />
+<p><em>See ARCHITECTURE_COMPARISON.md for full cross-project analysis.</em></p>

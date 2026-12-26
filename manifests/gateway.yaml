@@ -42,13 +42,23 @@ spec:
             - {name: GOOGLE_AI_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: google-ai-key, optional: true}}}
             - {name: GROQ_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: groq-api-key, optional: true}}}
             - {name: CLOUDFLARE_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: cloudflare-api-key, optional: true}}}
+            - {name: CLOUDFLARE_WORKERS_AI_BASE_URL, valueFrom: {secretKeyRef: {name: llm-gateway, key: cloudflare-workers-ai-base-url, optional: true}}}
             - {name: GITHUB_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: github-api-key, optional: true}}}
             - {name: CEREBRAS_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: cerebras-api-key, optional: true}}}
             - {name: OPENROUTER_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: openrouter-api-key, optional: true}}}
             - {name: OLLAMA_API_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: ollama-api-key, optional: true}}}
             - {name: OLLAMA_BASE_URL, valueFrom: {secretKeyRef: {name: llm-gateway, key: ollama-base-url, optional: true}}}
+            # Redis for shared rate-limit + budget state across replicas (enable redis_url in
+            # router_settings once manifests/redis.yaml is deployed and replicas > 1).
+            - {name: REDIS_URL, value: "redis://llm-redis.llm.svc.cluster.local:6379"}
             - {name: LITELLM_TELEMETRY, value: "False"}
             - {name: STORE_MODEL_IN_DB, value: "False"}
+            # Langfuse tracing for the LiteLLM proxy (optional: true so gateway starts before keys exist).
+            # Both LANGFUSE_HOST (LiteLLM native callback, from Secret) and LANGFUSE_BASE_URL (SDK v3) are set.
+            - {name: LANGFUSE_HOST, valueFrom: {secretKeyRef: {name: llm-gateway, key: langfuse-host, optional: true}}}
+            - {name: LANGFUSE_PUBLIC_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: langfuse-public-key, optional: true}}}
+            - {name: LANGFUSE_SECRET_KEY, valueFrom: {secretKeyRef: {name: llm-gateway, key: langfuse-secret-key, optional: true}}}
+            - {name: LANGFUSE_BASE_URL, value: "https://us.cloud.langfuse.com"}
           resources:
             requests: {memory: 512Mi, cpu: 250m}
             limits: {memory: 1280Mi, cpu: "1"}

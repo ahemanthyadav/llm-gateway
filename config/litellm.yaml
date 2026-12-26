@@ -11,7 +11,7 @@
 #
 # Ordered failover: each capability is a group whose fallback chain is "<cap>.2", "<cap>.3"
 # (litellm_settings.fallbacks). Members of a chain come from DIFFERENT model families/providers.
-# NVIDIA models: availability probed live 2026-10-18; order per the bake-off (ADR 0002) — replace ids here only.
+# NVIDIA models: availability probed live 2026-12-23; order per the bake-off (ADR 0002) — replace ids here only.
 #
 # NVIDIA free tier ≈ 40 requests/min per ACCOUNT across all models: the per-deployment rpm values
 # below must sum to ≤ 30 (headroom) — tests/test_config.py enforces it.
@@ -19,62 +19,82 @@
 # Secrets: only `os.environ/NAME` references (env from Secret llm-gateway). Never a literal key.
 
 model_list:
-  # Chains rebuilt 2026-10-18 from a LIVE availability probe with the account's key: only models that answered
+  # Chains rebuilt 2026-12-23 from a LIVE availability probe with the account's key: only models that answered
   # (several catalogue models return "Function not found for account" on this free account — docs/operations.md).
   # --- fast-json ------------------------------------------------------------------------------
   - model_name: fast-json
-    # thinking off: with it on, short max_tokens returned EMPTY content (all spent on reasoning) — measured 2026-10-18
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 5, timeout: 60,
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 5, timeout: 60, max_retries: 0, allowed_openai_params: [max_retries],
                      extra_body: {chat_template_kwargs: {enable_thinking: false}}}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
   - model_name: fast-json.2     # 2026-11-12: gemma-4-31b-it now 404 for this account → laguna-xs-2.1 (1.2 s, JSON + numbers exact)
-    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 60}
+    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 60, max_retries: 0, allowed_openai_params: [max_retries]}
     model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
-  - model_name: fast-json.3
-    litellm_params: {model: nvidia_nim/openai/gpt-oss-20b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 60}
-    model_info: {gw_family: gpt-oss, gw_provider: nvidia, gw_cost: free}
+  - model_name: fast-json.3     # 2026-12-23: nemotron-3.5-super-vl-120b-a12b (0.8 s) → nemotron-3-nano-omni-30b-a3b-reasoning (0.5 s,
+    # thinking off, JSON exact). Probe-confirmed working 2026-12-23 (HTTP 200). laguna (.2) keeps family diversity.
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 60, max_retries: 0, allowed_openai_params: [max_retries],
+                     extra_body: {chat_template_kwargs: {enable_thinking: false}}}
+    model_info: {gw_family: nemotron-nano, gw_provider: nvidia, gw_cost: free}
 
   # --- general --------------------------------------------------------------------------------
   # Bake-off 2026-11-12 (ADR 0002, marketdata facts): mistral-large-4 ALWAYS reasons (enable_thinking ignored,
   # reasoning_effort → 400), 83 s median and EMPTY content 10/10 — an empty reply is not an error, so it never fell
   # back. Moved out. nemotron-super-vl with thinking off: 4/4 valid ~1 s; laguna-xs-2.1: 10/10, 1.2 s (other family).
   - model_name: general
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 90,
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 4, timeout: 90, max_retries: 0, allowed_openai_params: [max_retries],
                      extra_body: {chat_template_kwargs: {enable_thinking: false}}}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
   - model_name: general.2
-    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 90}
+    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 90, max_retries: 0, allowed_openai_params: [max_retries]}
     model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
 
   # --- reasoning ------------------------------------------------------------------------------
   # 2026-11-12: glm-5.3 reached end of life on NVIDIA 2026-10-28 (410 Gone) and nemotron-3-super-120b now 404s for this
   # account, so reasoning had been silently falling through to `general`. Replaced from a live direct probe (all <2 s).
   # Bake-off 2026-11-12: 5/10 on the short-note task (thinking spends the budget); fine for real reasoning, so kept.
-  - model_name: reasoning
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 180}
-    model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
-  - model_name: reasoning.2
-    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 180}
-    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
+  # 2026-12-25: nemotron-3-ultra-550b-a55b returned HTTP 404 (Function not found) in model-watch on 2026-12-24/25.
+  # Replaced with qwen/qwen4-35b-a3b (probe-confirmed OK 2026-12-25, ~7.4 s, returns both reasoning and non-empty
+  # content; distinct qwen family from reasoning.2 laguna and nemotron).
+  - model_name: reasoning     # 2026-12-25: nemotron-3-ultra-550b-a55b (404) → qwen/qwen4-35b-a3b (7.4 s, thinking ON).
+    litellm_params: {model: nvidia_nim/qwen/qwen4-35b-a3b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 3, timeout: 180, max_retries: 0, allowed_openai_params: [max_retries]}
+    model_info: {gw_family: qwen, gw_provider: nvidia, gw_cost: free}
+  - model_name: reasoning.2   # 2026-12-20: mistralai/mistral-large-4-1t-a52b retired (410 Gone) → poolside/laguna-xs-2.1
+    # (0.3 s, probe-confirmed working 2026-12-20). Different family from reasoning primary (nemotron), keeping chain
+    # diversification. Same model as fast-json.2 — separate deployment, separate rpm.
+    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 180, max_retries: 0, allowed_openai_params: [max_retries]}
+    model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
 
   # --- long-context ---------------------------------------------------------------------------
   # 2026-11-12: nemotron-super-vl (thinking off) first; mistral-large-4 (always reasons, slow) is the fallback.
   # Context windows not yet measured; enable_pre_call_checks skips a model whose window is too small.
   - model_name: long-context
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 240,
+    litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 240, max_retries: 0, allowed_openai_params: [max_retries],
                      extra_body: {chat_template_kwargs: {enable_thinking: false}}}
     model_info: {gw_family: nemotron, gw_provider: nvidia, gw_cost: free}
-  - model_name: long-context.2
-    litellm_params: {model: nvidia_nim/mistralai/mistral-large-4-1t-a52b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240}
-    model_info: {gw_family: mistral, gw_provider: nvidia, gw_cost: free}
+  - model_name: long-context.2  # 2026-12-20: mistralai/mistral-large-4-1t-a52b retired (410 Gone) → poolside/laguna-xs-2.1
+    # (0.3 s, probe-confirmed working 2026-12-20). Different family from long-context primary (nemotron super-vl).
+    litellm_params: {model: nvidia_nim/poolside/laguna-xs-2.1, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 240, max_retries: 0, allowed_openai_params: [max_retries]}
+    model_info: {gw_family: laguna, gw_provider: nvidia, gw_cost: free}
 
-  # --- embed (2048-dim; NVIDIA asymmetric models: input_type query) ---------------------------
-  - model_name: embed
-    litellm_params: {model: nvidia_nim/nvidia/nemotron-3-embed-1b, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 2, timeout: 60, input_type: query}
-    model_info: {gw_family: nemotron-embed, gw_provider: nvidia, gw_cost: free, mode: embedding}
-  - model_name: embed.2
-    litellm_params: {model: nvidia_nim/nvidia/llama-nemotron-embed-vl-1b-v2, api_key: os.environ/NVIDIA_NIM_API_KEY, rpm: 1, timeout: 60, input_type: query}
-    model_info: {gw_family: llama-nemotron-embed, gw_provider: nvidia, gw_cost: free, mode: embedding}
+  # --- embed (multi-provider: GitHub, OpenRouter, Ollama local) -----
+  # 2026-12-20: NVIDIA embed models (nemotron-3.5-embed-1b, -8b) are DEGRADED. Google text-embedding-004/005
+  # return 404 for this account. Replaced with GitHub (probe-confirmed OK) and OpenRouter cohere
+  # embedding as fallbacks. Ollama local remains last resort.
+  # Set real keys via ops/set-provider-key.sh, then re-probe:
+  #   ops/probe-models.sh --provider github --models text-embedding-3-small,text-embedding-3-large
+  #   ops/probe-models.sh --provider openrouter --models cohere/embed-english-v3.0
+  # Vectors from different models are NOT comparable — callers must pin one model (disable_fallbacks
+  # + the x-litellm-model-name header, as marketdata does) and re-embed after a change.
+  # max_retries is not honoured on the embedding path (LiteLLM 1.106: `max_retries or 2`).
+  # NOTE: GitHub text-embedding-3-small/large RETIRED July 30, 2026 — REMOVED.
+  #       OpenRouter cohere/embed-english-v3.0 NOT free unlimited — REMOVED.
+  #       Cloudflare embedding models expect {'text': [...]} but LiteLLM sends {'input': [...]}
+  #       — NOT in embed chain until body transformation is supported.
+  #       Ollama embeddinggemma-300m is the SOLE embedding provider — consistent 768-dim
+  #       vector space for RAG. Ollama runs locally on the RTX 3090 workstation (OLLAMA_BASE_URL).
+  - model_name: embed         # Ollama embeddinggemma:300m, 768-dim, SOLE embedding provider.
+    litellm_params: {model: "ollama/embeddinggemma:300m", api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 60,
+                     max_parallel_requests: 2}
+    model_info: {gw_family: gemma-embed, gw_provider: ollama, gw_cost: free, gw_local: true, mode: embedding}
 
   # --- auto (ADR 0005) — task-based routing for callers that don't know the task type (chat UIs, coding agents).
   # LiteLLM's rule-based complexity_router scores each request locally (<1 ms, no API call) and forwards it to a
@@ -99,27 +119,75 @@ model_list:
     litellm_params: {model: openai/selftest-mock, mock_response: "SELFTEST-FALLBACK-OK", api_key: unused}
     model_info: {gw_family: mock, gw_provider: none, gw_cost: test}
 
-  # --- non-NVIDIA providers (require provider keys via ops/set-provider-key.sh) ---
-  # These models are available but NOT in active fallback chains yet.
-  # Uncomment fallback references in litellm_settings.fallbacks after setting keys:
+  # --- non-NVIDIA providers (provider keys via ops/set-provider-key.sh) ---
+  # These models ARE in active fallback chains (see litellm_settings.fallbacks) to provide
+  # non-NVIDIA headroom when the NVIDIA free tier (~40 rpm account-wide, capped at 30 in config)
+  # is exhausted. Keys must be set before they can serve traffic:
   #   ops/set-provider-key.sh groq-api-key <env-file> GROQ_API_KEY
   #   ops/set-provider-key.sh google-ai-key <env-file> GOOGLE_AI_API_KEY
+  #   ops/set-provider-key.sh openrouter-api-key <env-file> OPENROUTER_API_KEY
+  #   ops/probe-models.sh --provider groq --models <id,...>   (verify each model id first)
+  # Until keys are set, calls to these models fail auth and LiteLLM falls through the chain —
+  # the gateway itself still starts (env vars are optional: true in manifests/gateway.yaml).
   #
-  # Groq — fast inference, generous free tier
-  - model_name: groq-mixtral
-    litellm_params: {model: groq/mixtral-8x7b-32768, api_key: os.environ/GROQ_API_KEY, rpm: 300, timeout: 30}
-    model_info: {gw_family: mixtral, gw_provider: groq, gw_cost: paid}
-  - model_name: groq-llama3-8b
-    litellm_params: {model: groq/llama3-8b-8192, api_key: os.environ/GROQ_API_KEY, rpm: 500, timeout: 30}
-    model_info: {gw_family: llama, gw_provider: groq, gw_cost: paid}
+  # Groq — fast inference, free tier limits (March 2026, from groq.com rate limits page):
+  # gpt-oss-120b/20b: 10 RPM, 100 RPD, 8K TPM, 200K TPD
+  # mixtral-8x7b-32768 retired March 20, 2025; llama3-8b-8192 retired August 30, 2026 — REMOVED.
+  # LiteLLM proactive RPM skip: when a deployment hits its rpm, calls skip BEFORE a 429.
+  # Set rpm to 10 (Groq free tier limit) so the skip layer works correctly.
+  - model_name: groq-gpt-oss-120b
+    litellm_params: {model: groq/openai/gpt-oss-120b, api_key: os.environ/GROQ_API_KEY, rpm: 10, timeout: 60}
+    model_info: {gw_family: gpt-oss, gw_provider: groq, gw_cost: free}
+  - model_name: groq-gpt-oss-20b
+    litellm_params: {model: groq/openai/gpt-oss-20b, api_key: os.environ/GROQ_API_KEY, rpm: 10, timeout: 30}
+    model_info: {gw_family: gpt-oss, gw_provider: groq, gw_cost: free}
 
-  # Google Gemini — generous context window, paid after free tier
-  - model_name: gemini-flash
-    litellm_params: {model: gemini/gemini-1.5-flash, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 1000, timeout: 60}
-    model_info: {gw_family: gemini, gw_provider: google, gw_cost: paid}
-  - model_name: gemini-pro
-    litellm_params: {model: gemini/gemini-1.5-pro, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 2000, timeout: 120}
-    model_info: {gw_family: gemini, gw_provider: google, gw_cost: paid}
+  # --- Cloudflare Workers AI — edge inference, free tier (probed 2026-12-20, all working from gateway pod)
+  # Cloudflare rate limits (developers.cloudflare.com/workers-ai/platform/limits):
+  #   Text Generation: 300 RPM   | Text Embeddings: 3000 RPM
+  # Cloudflare is PRIMARY for chat — highest free-tier RPM, edge inference, serverless GPUs.
+  # NOTE: Cloudflare embedding models expect {'text': [...]} body but LiteLLM sends {'input': [...]};
+  #       they are NOT added to the embed chain until LiteLLM supports custom body transformation.
+  # Base URL: https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run (in CLOUDFLARE_WORKERS_AI_BASE_URL)
+  - model_name: cloudflare-llama-3.1-8b    # chat, 0.6s probe (fp8-fast), 300 RPM, 6x cheaper neurons
+    litellm_params: {model: cloudflare/@cf/meta/llama-3.1-8b-instruct-fp8-fast, api_base: os.environ/CLOUDFLARE_WORKERS_AI_BASE_URL, api_key: os.environ/CLOUDFLARE_API_KEY, rpm: 300, timeout: 60}
+    model_info: {gw_family: cloudflare-llama, gw_provider: cloudflare, gw_cost: free}
+  - model_name: cloudflare-gpt-oss-120b    # chat, 0.7s probe, 300 RPM, complex reasoning
+    litellm_params: {model: cloudflare/@cf/openai/gpt-oss-120b, api_base: os.environ/CLOUDFLARE_WORKERS_AI_BASE_URL, api_key: os.environ/CLOUDFLARE_API_KEY, rpm: 300, timeout: 180}
+    model_info: {gw_family: gpt-oss, gw_provider: cloudflare, gw_cost: free}
+  - model_name: cloudflare-gpt-oss-20b     # chat, 0.3s probe, 300 RPM, fast lightweight
+    litellm_params: {model: cloudflare/@cf/openai/gpt-oss-20b, api_base: os.environ/CLOUDFLARE_WORKERS_AI_BASE_URL, api_key: os.environ/CLOUDFLARE_API_KEY, rpm: 300, timeout: 60}
+    model_info: {gw_family: gpt-oss, gw_provider: cloudflare, gw_cost: free}
+
+  # --- Cloudflare Workers AI embeddings — edge embedding models (probed 2026-12-20, working via direct probe)
+  # NOTE: LiteLLM sends {'input': [...]} but Cloudflare expects {'text': [...]} — NOT in embed chain
+  #       until body transformation is supported. Kept here as reference for future use.
+  # - model_name: cloudflare-bge-m3          # embedding, 1024-dim, 0.3s probe, 3000 RPM
+  # - model_name: cloudflare-qwen3-embedding-0.6b  # embedding, Qwen3 family, 0.5s probe, 3000 RPM
+  # - model_name: cloudflare-bge-small-en    # embedding, 384-dim, 0.5s probe, 3000 RPM
+  # - model_name: cloudflare-bge-base-en     # embedding, 768-dim, 0.5s probe, 3000 RPM
+
+  # Google Gemini — free tier (probed 2026-12-20 from workstation, working models)
+  # Google AI free tier limits (Dec 2026):
+  #   gemma-4-31b-it / gemma-4-26b-a4b-it: 30 RPM, 14,400 RPD — best overall workhorse
+  #   gemini-3.5-flash-lite / gemini-3.1-flash-lite: 15 RPM, 500 RPD — fast lightweight
+  #   gemini-3.8-flash: 5 RPM, 20 RPD — last resort only
+  #   gemini-4-hydrogen: 30 RPM, 14,400 RPD — production general purpose
+  #   gemini-3-flash-preview: working but not in official free-tier table
+  # NOTE: gemini-4-hydrogen, gemma-4-* returned "high demand" errors when probed —
+  #       retry later; they may become available as capacity opens up.
+  - model_name: google-gemini-3.8-flash
+    litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 5, timeout: 60}
+    model_info: {gw_family: gemini, gw_provider: google, gw_cost: free}
+  - model_name: google-gemini-3-flash-preview
+    litellm_params: {model: gemini/gemini-3-flash-preview, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 10, timeout: 60}
+    model_info: {gw_family: gemini, gw_provider: google, gw_cost: free}
+  - model_name: google-gemini-3.5-flash-lite
+    litellm_params: {model: gemini/gemini-3.5-flash-lite, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 15, timeout: 60}
+    model_info: {gw_family: gemini, gw_provider: google, gw_cost: free}
+  - model_name: google-gemini-3.1-flash-lite
+    litellm_params: {model: gemini/gemini-3.1-flash-lite, api_key: os.environ/GOOGLE_AI_API_KEY, rpm: 15, timeout: 60}
+    model_info: {gw_family: gemini, gw_provider: google, gw_cost: free}
 
   # OpenRouter — model aggregator, one key for many models
   - model_name: openrouter-llama-8b
@@ -145,7 +213,7 @@ model_list:
     model_info: {gw_family: qwen, gw_provider: ollama, gw_cost: free, gw_local: true}
   - model_name: private.2       # small local model on the same GPU: survives a big-model load failure / OOM.
     # 2026-11-12 (E2): official Gemma 4 E4B q8_0 replaces the uncensored gemma-4-e4b:q8kp community build.
-    litellm_params: {model: ollama_chat/gemma4:e4b-it-q8_0, api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 180,
+    litellm_params: {model: "ollama_chat/gemma4:e4b-it-q8_0", api_base: os.environ/OLLAMA_BASE_URL, rpm: 30, timeout: 180,
                      max_parallel_requests: 2}
     model_info: {gw_family: gemma, gw_provider: ollama, gw_cost: free, gw_local: true}
   # `local-backup` (internal group, not a capability): the LAST resort at the end of the cloud chains, so NVIDIA
@@ -157,18 +225,31 @@ model_list:
 
 litellm_settings:
   drop_params: true            # a provider that lacks an optional param must not fail the call
+  require_auth_for_metrics_endpoint: false   # Prometheus scrapes /metrics with no Bearer token
   request_timeout: 240
+  # ADR 0003: NEVER send prompt/completion content to external cloud tracers (protects `private`
+  # and prevents accidental PII leaks). Langfuse still receives latency, tokens, model, and status.
+  turn_off_message_logging: true
+  # PrometheusLogger mounts /metrics; both success and failure callbacks record metrics + trace metadata.
+  success_callback: ["prometheus", "langfuse"]
+  failure_callback: ["prometheus", "langfuse"]
   # 0 = retries come only from router_settings.retry_policy (per error type); its 429/5xx retries still apply (tested
-  # in-pod 2026-11-12), and a HUNG endpoint now costs 1x timeout instead of 2x. NOT fixed: a slow NVIDIA response still
-  # takes ~3x `timeout` before failing (181 s at 60) — cause unknown, not num_retries/max_retries (ADR 0004 update).
+  # in-pod 2026-11-12). The "~3x timeout" problem (181 s at 60) was found 2026-11-26: the nvidia_nim provider does not
+  # list max_retries as a supported param, so it is dropped and the OpenAI client falls back to a hard-coded 2 retries
+  # (3 attempts). Fix, per NVIDIA chat deployment: `max_retries: 0, allowed_openai_params: [max_retries]`
+  # (tests/test_config.py enforces it; ADR 0004 update).
   num_retries: 0
   fallbacks:
-    - fast-json: [fast-json.2, fast-json.3]
-    - general: [general.2, fast-json, local-backup]        # cloud free tiers first, local GPU last (ADR 0003)
-    - reasoning: [reasoning.2, general, local-backup]
+    # fast-json: primary nemotron-3.5-lightning → cloudflare-gpt-oss-20b → laguna-xs → nemotron-nano → groq-gpt-oss-20b → google-gemini-3.5-flash-lite
+    - fast-json: [cloudflare-gpt-oss-20b, fast-json.2, fast-json.3, groq-gpt-oss-20b, google-gemini-3.5-flash-lite]
+    # general: primary nemotron-super-vl → cloudflare-llama-3.1-8b → laguna-xs → fast-json → groq-gpt-oss-120b → google-gemini-3.8-flash → local GPU (ADR 0003)
+    - general: [cloudflare-llama-3.1-8b, general.2, fast-json, groq-gpt-oss-120b, google-gemini-3.8-flash, local-backup]
+    # reasoning: primary qwen4-35b-a3b → cloudflare-gpt-oss-120b → laguna-xs → general → google-gemini-3.8-flash → local GPU (ADR 0003)
+    - reasoning: [cloudflare-gpt-oss-120b, reasoning.2, general, google-gemini-3.8-flash, local-backup]
     - private: [private.2]                                 # local only — NEVER a cloud fallback (ADR 0003)
-    - long-context: [long-context.2]
-    - embed: [embed.2]
+    # long-context: primary nemotron-super-vl → laguna-xs → google-gemini-3.5-flash-lite (1M context window)
+    - long-context: [long-context.2, google-gemini-3.5-flash-lite]
+    # embed: ollama/embeddinggemma:300m (768-dim, local-only, no cross-family fallback to preserve vector space)
     - selftest: [selftest.2]
 
 # Dynamic switching between free providers (ADR 0004). Three layers, cheapest first:

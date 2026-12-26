@@ -37,7 +37,7 @@ class TestCapabilityRouterAndDiversification(unittest.TestCase):
 
     def test_public_capabilities_loaded(self):
         caps = set(self.router.all_capabilities())
-        for expected in ("fast-json", "general", "reasoning", "long-context", "embed"):
+        for expected in ("fast-json", "general", "reasoning", "long-context", "embed", "private", "auto"):
             self.assertIn(expected, caps)
 
     def test_cross_family_diversification(self):
@@ -103,12 +103,55 @@ class TestProjectKeyScoping(unittest.TestCase):
         scoper = KeyScoper(self.router, cfg)
         self.assertTrue(scoper.is_valid(), scoper.errors)
         expanded = scoper.expanded_models()
-        self.assertEqual(
-            expanded,
-            ["fast-json", "fast-json.2", "fast-json.3", "embed", "embed.2"],
-        )
+        expected = self.router.expand_capability("fast-json") + self.router.expand_capability("embed")
+        self.assertEqual(expanded, expected)
+        self.assertIn("fast-json", expanded)
+        self.assertIn("fast-json.2", expanded)
+        self.assertIn("embed", expanded)
+        self.assertEqual(expanded.count("embed"), 1)
         deployed = deploy_project_key(cfg, self.router)
         self.assertEqual(deployed["models"], expanded)
+
+    def test_auto_and_transitive_fallback_expansion(self):
+        cfg = ProjectKeyConfig(
+            key_alias="opencode",
+            api_key=generate_project_key(),
+            base_url="http://llm-gateway.llm.svc.cluster.local:4000/v1",
+            capabilities=["auto"],
+            rpm_limit=10,
+            max_budget_usd=0.0,
+            budget_duration="30d",
+            metadata={"project": "opencode"},
+        )
+        scoper = KeyScoper(self.router, cfg)
+        self.assertTrue(scoper.is_valid(), scoper.errors)
+        expanded = scoper.expanded_models()
+        # `auto` must transitively expand into its tier targets and their fallback chains, never `private`
+        for expected in ("auto", "fast-json", "fast-json.2", "general", "general.2", "reasoning", "local-backup"):
+            self.assertIn(expected, expanded)
+        self.assertNotIn("private", expanded)
+        self.assertNotIn("private.2", expanded)
+
+    def test_quota_demote_updates_only_target_model_rpm(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("quota_demote", ROOT / "ops" / "quota-demote.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as tf:
+            tf.write((ROOT / "config" / "litellm.yaml").read_text(encoding="utf-8"))
+            tmp_path = Path(tf.name)
+        try:
+            ok = mod.set_rpm_in_config("cloudflare-llama-3.1-8b", 1, config_path=tmp_path)
+            self.assertTrue(ok)
+            updated = yaml.safe_load(tmp_path.read_text(encoding="utf-8"))
+            by_name = {m["model_name"]: m["litellm_params"] for m in updated["model_list"]}
+            self.assertEqual(by_name["cloudflare-llama-3.1-8b"]["rpm"], 1)
+            self.assertEqual(by_name["cloudflare-gpt-oss-120b"]["rpm"], 300)
+            self.assertEqual(by_name["google-gemini-3.8-flash"]["rpm"], 5)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
     def test_invalid_capability_and_duration_detected(self):
         cfg = ProjectKeyConfig(
