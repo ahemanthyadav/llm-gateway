@@ -1,7 +1,7 @@
 # 0006. Presidio PII masking on cloud capabilities (safety net)
 
 - Date: 2026-11-12
-- Status: **proposed**. Needs the owner's go-ahead on node placement and on the marketdata risk below before anything is deployed.
+- Status: **deferred** (2026-12-26: owner decided not needed for now; `private` local-only capability handles sensitive data). Revisit if an interactive multi-user chat UI is added later.
 
 ## Context
 `private` (ADR 0003) is the real control for personal data: it is local only and fails closed. The cloud
